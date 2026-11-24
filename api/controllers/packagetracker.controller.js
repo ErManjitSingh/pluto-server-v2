@@ -2,13 +2,64 @@ import mongoose from 'mongoose';
 import PackageTracker from '../models/packagetracker.model.js';
 import { resolvePackageTrackerLeadStatuses } from '../services/packageTrackerLeadStatus.service.js';
 
+const REPEAT_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+const normalizeHistoryId = (value) => {
+  if (value === undefined || value === null) return '';
+  return String(value).trim();
+};
+
+const latestDownloadForHistory = (downloads, historyId) => {
+  let latest = null;
+
+  for (const download of downloads || []) {
+    if (normalizeHistoryId(download.historyId) !== historyId) continue;
+    const time = new Date(download.timestamp).getTime();
+    if (Number.isNaN(time)) continue;
+    if (!latest || time > latest.time) {
+      latest = { download, time };
+    }
+  }
+
+  return latest;
+};
+
+const buildDownloadRecord = (downloadType, timestamp, downloadDate, historyId) => ({
+  downloadType,
+  timestamp: new Date(timestamp),
+  downloadDate,
+  historyId
+});
+
+const trackPayload = (packageTracker, userId, saved, message) => {
+  const userDownloads = packageTracker.users.find((entry) => entry.user.id === userId);
+  const payload = {
+    saved,
+    packageId: packageTracker.packageId,
+    packageName: packageTracker.packageName,
+    downloadCounts: packageTracker.downloadCounts,
+    userDownloads: userDownloads || null
+  };
+  if (message) payload.message = message;
+  return payload;
+};
+
 // Track a new download
 export const trackDownload = async (req, res) => {
   try {
     const { packageId, packageName, downloadType, timestamp, user } = req.body;
+    const historyId = normalizeHistoryId(req.body.historyId);
 
     if (!user) {
       return res.status(400).json({ message: 'User data is required' });
+    }
+
+    if (!historyId) {
+      return res.status(400).json({ message: 'historyId is required' });
+    }
+
+    if (!timestamp || Number.isNaN(new Date(timestamp).getTime())) {
+      return res.status(400).json({ message: 'A valid timestamp is required' });
     }
 
     // Validate downloadType
@@ -17,55 +68,50 @@ export const trackDownload = async (req, res) => {
     }
 
     const downloadDate = new Date(timestamp).toISOString().split('T')[0]; // Format: YYYY-MM-DD
+    const eventTime = new Date(timestamp).getTime();
 
     // Find existing package or create new one
     let packageTracker = await PackageTracker.findOne({ packageId });
 
     if (packageTracker) {
       // Find if this user already exists
-      let userEntry = packageTracker.users.find(u => u.user.id === user.id);
-      
+      const userEntry = packageTracker.users.find((entry) => entry.user.id === user.id);
+
       if (userEntry) {
-        // Add download to existing user
-        userEntry.downloads.push({
-          downloadType,
-          timestamp: new Date(timestamp),
-          downloadDate
-        });
+        const previous = latestDownloadForHistory(userEntry.downloads, historyId);
+        if (previous && eventTime - previous.time < REPEAT_WINDOW_MS) {
+          return res.status(200).json(trackPayload(
+            packageTracker,
+            user.id,
+            false,
+            'Same history was already tracked within the last 2 hours'
+          ));
+        }
+
+        userEntry.downloads.push(buildDownloadRecord(downloadType, timestamp, downloadDate, historyId));
         if (user?.leaddetails?.leadStatus) {
           userEntry.leadStatus = user.leaddetails.leadStatus;
         }
       } else {
-        // Add new user with their first download
         packageTracker.users.push({
           user,
           leadStatus: user?.leaddetails?.leadStatus || '',
-          downloads: [{
-            downloadType,
-            timestamp: new Date(timestamp),
-            downloadDate
-          }]
+          downloads: [buildDownloadRecord(downloadType, timestamp, downloadDate, historyId)]
         });
       }
-      
-      // Update download counts
+
       packageTracker.downloadCounts[downloadType] += 1;
       packageTracker.downloadCounts.total += 1;
-      
+
       await packageTracker.save();
     } else {
-      // Create new package tracker with first user and download
       packageTracker = new PackageTracker({
         packageId,
         packageName,
         users: [{
           user,
           leadStatus: user?.leaddetails?.leadStatus || '',
-          downloads: [{
-            downloadType,
-            timestamp: new Date(timestamp),
-            downloadDate
-          }]
+          downloads: [buildDownloadRecord(downloadType, timestamp, downloadDate, historyId)]
         }],
         downloadCounts: {
           pluto: downloadType === 'pluto' ? 1 : 0,
@@ -73,19 +119,11 @@ export const trackDownload = async (req, res) => {
           total: 1
         }
       });
-      
+
       await packageTracker.save();
     }
 
-    // Return the updated package with user-specific downloads
-    const userDownloads = packageTracker.users.find(u => u.user.id === user.id);
-    
-    res.status(200).json({
-      packageId: packageTracker.packageId,
-      packageName: packageTracker.packageName,
-      downloadCounts: packageTracker.downloadCounts,
-      userDownloads: userDownloads || null
-    });
+    res.status(200).json(trackPayload(packageTracker, user.id, true));
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -176,7 +214,8 @@ export const getAllPackages = async (req, res) => {
           }
           downloadsByDate[date].downloads.push({
             downloadType: download.downloadType,
-            timestamp: download.timestamp
+            timestamp: download.timestamp,
+            historyId: download.historyId || ''
           });
           downloadsByDate[date].counts[download.downloadType]++;
           downloadsByDate[date].counts.total++;
@@ -213,7 +252,8 @@ export const getAllPackages = async (req, res) => {
         lastDownload: lastDownload ? {
           downloadType: lastDownload.downloadType,
           downloadDate: lastDownload.downloadDate,
-          timestamp: lastDownload.timestamp
+          timestamp: lastDownload.timestamp,
+          historyId: lastDownload.historyId || ''
         } : null,
         createdAt: pkg.createdAt,
         updatedAt: pkg.updatedAt,
@@ -252,7 +292,8 @@ export const getPackagesByDemandSetu = async (req, res) => {
           }
           downloadsByDate[date].downloads.push({
             downloadType: download.downloadType,
-            timestamp: download.timestamp
+            timestamp: download.timestamp,
+            historyId: download.historyId || ''
           });
           downloadsByDate[date].counts[download.downloadType]++;
           downloadsByDate[date].counts.total++;
@@ -279,7 +320,8 @@ export const getPackagesByDemandSetu = async (req, res) => {
         lastDownload: lastDownload ? {
           downloadType: lastDownload.downloadType,
           downloadDate: lastDownload.downloadDate,
-          timestamp: lastDownload.timestamp
+          timestamp: lastDownload.timestamp,
+          historyId: lastDownload.historyId || ''
         } : null,
         createdAt: pkg.createdAt,
         updatedAt: pkg.updatedAt,
@@ -314,7 +356,8 @@ export const getPackagesByPluto = async (req, res) => {
           }
           downloadsByDate[date].downloads.push({
             downloadType: download.downloadType,
-            timestamp: download.timestamp
+            timestamp: download.timestamp,
+            historyId: download.historyId || ''
           });
           downloadsByDate[date].counts[download.downloadType]++;
           downloadsByDate[date].counts.total++;
@@ -341,7 +384,8 @@ export const getPackagesByPluto = async (req, res) => {
         lastDownload: lastDownload ? {
           downloadType: lastDownload.downloadType,
           downloadDate: lastDownload.downloadDate,
-          timestamp: lastDownload.timestamp
+          timestamp: lastDownload.timestamp,
+          historyId: lastDownload.historyId || ''
         } : null,
         createdAt: pkg.createdAt,
         updatedAt: pkg.updatedAt,
@@ -402,7 +446,8 @@ export const getPackageTrackerByLeadId = async (req, res) => {
           }
           downloadsByDate[date].downloads.push({
             downloadType: download.downloadType,
-            timestamp: download.timestamp
+            timestamp: download.timestamp,
+            historyId: download.historyId || ''
           });
           downloadsByDate[date].counts[download.downloadType]++;
           downloadsByDate[date].counts.total++;
@@ -437,7 +482,8 @@ export const getPackageTrackerByLeadId = async (req, res) => {
           ? {
               downloadType: lastDownload.downloadType,
               downloadDate: lastDownload.downloadDate,
-              timestamp: lastDownload.timestamp
+              timestamp: lastDownload.timestamp,
+              historyId: lastDownload.historyId || ''
             }
           : null,
         createdAt: packageTracker.createdAt,
@@ -486,7 +532,8 @@ export const getPackageDetails = async (req, res) => {
         }
         downloadsByDate[date].downloads.push({
           downloadType: download.downloadType,
-          timestamp: download.timestamp
+          timestamp: download.timestamp,
+          historyId: download.historyId || ''
         });
         downloadsByDate[date].counts[download.downloadType]++;
         downloadsByDate[date].counts.total++;
@@ -627,7 +674,8 @@ export const getPackagesByDateRange = async (req, res) => {
           }
           downloadsByDate[date].downloads.push({
             downloadType: download.downloadType,
-            timestamp: download.timestamp
+            timestamp: download.timestamp,
+            historyId: download.historyId || ''
           });
           downloadsByDate[date].counts[download.downloadType]++;
           downloadsByDate[date].counts.total++;
@@ -720,7 +768,8 @@ export const getPackagesByTeamLeader = async (req, res) => {
           }
           downloadsByDate[date].downloads.push({
             downloadType: download.downloadType,
-            timestamp: download.timestamp
+            timestamp: download.timestamp,
+            historyId: download.historyId || ''
           });
           downloadsByDate[date].counts[download.downloadType]++;
           downloadsByDate[date].counts.total++;
