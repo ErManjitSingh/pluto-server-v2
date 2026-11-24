@@ -70,6 +70,28 @@ export const updateMargin = async (req, res) => {
     }
 };
 
+export const getMarginByState = async (req, res) => {
+    try {
+        const { state } = req.params;
+
+        if (!state) {
+            return res.status(400).json({ message: 'State is required' });
+        }
+
+        const margin = await WebsiteMargin.findOne({ state });
+        if (!margin) {
+            return res.status(404).json({ message: `No margin settings found for ${state}` });
+        }
+
+        return res.status(200).json({
+            status: 'success',
+            data: margin
+        });
+    } catch (error) {
+        return res.status(500).json({ message: error.message });
+    }
+};
+
 export const getMargin = async (req, res) => {
     try {
         const { state } = req.query;
