@@ -83,6 +83,7 @@ import aiRouter from './routes/ai.route.js';
 import campaignRouter from './routes/campaign.route.js';
 import fdRouter from './routes/fd.route.js';
 import packageHomeRouter from './routes/packageHome.route.js';
+import websiteMarginRouter from './routes/websiteMargin.route.js';
 
 const port = process.env.PORT || 3000;
 const mongoUri = process.env.MONGO;
@@ -159,6 +160,8 @@ app.use(cookieParser());
 //  ROUTES
 // -------------------------------------------------------------
 app.use("/api/privacy-policy", privacyPolicyRouter);
+app.use("/api/websitemargin", websiteMarginRouter);
+
 app.use("/api/google", googleRouter);
 app.use("/api/google-calendar", googleCalendarRouter);
 app.use("/api/razorpay-demand", razorpayDemandRouter);
