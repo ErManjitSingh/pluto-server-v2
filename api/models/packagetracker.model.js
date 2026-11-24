@@ -32,6 +32,10 @@ const packageTrackerSchema = new mongoose.Schema({
       downloadDate: {
         type: String,
         required: true
+      },
+      historyId: {
+        type: String,
+        default: ''
       }
     }]
   }],
