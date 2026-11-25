@@ -84,6 +84,7 @@ import campaignRouter from './routes/campaign.route.js';
 import fdRouter from './routes/fd.route.js';
 import packageHomeRouter from './routes/packageHome.route.js';
 import websiteMarginRouter from './routes/websiteMargin.route.js';
+import demandRealEstateRouter from './routes/demandRealEstate.route.js';
 
 const port = process.env.PORT || 3000;
 const mongoUri = process.env.MONGO;
@@ -161,6 +162,7 @@ app.use(cookieParser());
 // -------------------------------------------------------------
 app.use("/api/privacy-policy", privacyPolicyRouter);
 app.use("/api/websitemargin", websiteMarginRouter);
+app.use("/api/demandrealestate", demandRealEstateRouter);
 
 app.use("/api/google", googleRouter);
 app.use("/api/google-calendar", googleCalendarRouter);
