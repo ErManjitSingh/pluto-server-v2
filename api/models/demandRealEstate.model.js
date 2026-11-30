@@ -9,6 +9,7 @@ const unitTypeSchema = new mongoose.Schema({
   totalSqft: { type: Number, default: 0 },
   superSqft: { type: Number, default: 0 },
   price: { type: Number, default: null },
+  pricePerSqft: { type: Number, default: null },
 });
 
 const mediaSchema = new mongoose.Schema({
@@ -29,6 +30,7 @@ const nearbyPlaceSchema = new mongoose.Schema({
 
 const demandRealEstateSchema = new mongoose.Schema(
   {
+    slug: { type: String, required: true, unique: true },
     name: { type: String, required: true },
     location: { type: String, default: '' },
     tagline: { type: String, default: '' },
