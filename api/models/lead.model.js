@@ -67,6 +67,10 @@ const leadSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  isverified: {
+    type: Boolean,
+    default: false
+  },
   adults: String,
   kids: String,
   EP: String,
