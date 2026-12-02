@@ -66,6 +66,10 @@ const makerSchema = new mongoose.Schema({
     type: Boolean,
     default: true
   },
+  accountdeactivation: {
+    type: Boolean,
+    default: false
+  },
   // Google Calendar integration tokens (stored on maker instead of user)
   googleAccessToken: {
     type: String,
