@@ -190,6 +190,11 @@ const leadSchema = new mongoose.Schema({
     default: null
     // When lead was assigned to maker (for today/month counts)
   },
+   quoteSentAt: {
+    type: Date,
+    default: null
+    // When quote was requested by lead (for today/month counts)
+  },
   // Optional Google Calendar event id for "new lead assigned" notification
   assignedGoogleEventId: {
     type: String,
