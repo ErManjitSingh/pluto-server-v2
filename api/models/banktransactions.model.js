@@ -63,6 +63,10 @@ cabPayment: {
   default: false
 },
     
+paymentBy : {
+  type: String,
+},
+    
     // Payment type for primary bank (in/out)
     // Optional during creation, required when bank is assigned
     paymentType: {
