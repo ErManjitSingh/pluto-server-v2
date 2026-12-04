@@ -302,7 +302,8 @@ operationId,
       automatichoteltransaction,
       automaticcabtransaction,
       hotelPayment,    // ADD THIS
-  cabPayment, 
+  cabPayment,
+      paymentBy,
       accept,
       isExpense,
       isExpenseTransaction,
@@ -405,6 +406,7 @@ operationId,
       automaticcabtransaction,
       hotelPayment,
       cabPayment,
+      paymentBy,
       accept: accept === true || accept === 'true' ? true : accept === false || accept === 'false' ? false : undefined,
       leadTotalAmount,
       leadRemainingAmount,
@@ -741,6 +743,7 @@ export const updateTransaction = async (req, res, next) => {
       automaticcabtransaction,
       hotelPayment,
       cabPayment,
+      paymentBy,
       accept,
       isExpenseTransaction,
       expenseDate,
@@ -856,6 +859,7 @@ export const updateTransaction = async (req, res, next) => {
     if (executiveDetail !== undefined) tx.executiveDetail = executiveDetail;
     if (hotelPayment !== undefined) tx.hotelPayment = hotelPayment;
     if (cabPayment !== undefined) tx.cabPayment = cabPayment;
+    if (paymentBy !== undefined) tx.paymentBy = paymentBy;
     if (travelDate !== undefined) tx.travelDate = travelDate;
     if (duration !== undefined) tx.duration = duration;
     if (destination !== undefined) tx.destination = destination;
@@ -1199,6 +1203,3 @@ export const deleteTransaction = async (req, res, next) => {
 
 // Export the recalculation function for use in lead controller
 export { recalculateLeadRemainingAmount, initializeLeadRemainingAmount, getLeadRemainingAmount, fixLeadRemainingAmount, debugLeadAmounts };
-
-
-
