@@ -118,6 +118,12 @@ const operationSchema = new mongoose.Schema({
   activities: [{
     type: mongoose.Schema.Types.Mixed
   }],
+   hotelByOperation: [{
+    type: mongoose.Schema.Types.Mixed
+  }],
+  cabByOperation: [{
+    type: mongoose.Schema.Types.Mixed
+  }],
   hotels: [{
     type: mongoose.Schema.Types.Mixed,
     emailStatus: {
