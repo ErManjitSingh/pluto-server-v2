@@ -1684,6 +1684,8 @@ export const getConvertedOperationsWithDetails = async (req, res, next) => {
           hotels: 1,
           totals: 1,
           finalTotal: 1,
+           hotelByOperation: 1,
+          cabByOperation: 1,
           marginPercentage: 1,
           discountPercentage: 1,
           'transfer.details': 1,
