@@ -1,6 +1,6 @@
 import express from 'express';
 import {getOperationByMongoId,getOperationByMongoIdBase64,getOperationByIdLessData,
-  getConvertedOperationByIdAllData,updateEditdetail,getConvertedOperationsWithoutTransfer, getConvertedOperationsWithoutHotels,getConvertedOperationsWithoutTransferByLead,getConvertedOperationsWithoutHotelsByLead,deleteEditdetail,getConvertedOperationById,createOperation,updateOperationFields,getOperationById, getOperations,getConvertedOperations, getConvertedOperationsWithDetails, deleteOperation, updateOperation, updateEntireOperation, updateTransfer, sendOperationEmail, sendGroupHotelEmail, handleEmailResponse, handleGroupEmailResponse, handleEmailWebhook, updateNotedata, updateTransferDetailAtIndex, updateHotelAtIndex, updateLeadData, deleteOldNonConvertedOperations, updateOperationAssignReportId, getOperationByAssignReportId, getConvertedOperationsByCustomerLeadId, updateConvertedOperationByCustomerLeadId, getOperationSpecificFields, updateOperationSpecificFields, trackOperationOpened, convertOperationWithCategory, getConvertedOperationsByUserIdLite, getConvertedCountByUserAndMonth, initializePropertyNightsBooked, downloadOperationPdf, downloadOperationPdfDemandSetu } from '../controllers/finalcosting.controller.js';
+  getConvertedOperationByIdAllData,updateEditdetail,getConvertedOperationsWithoutTransfer, getConvertedOperationsWithoutHotels,getConvertedOperationsWithoutTransferByLead,getConvertedOperationsWithoutHotelsByLead,deleteEditdetail,getConvertedOperationById,createOperation,updateOperationFields,getOperationById, getOperations,getConvertedOperations, getConvertedOperationsWithDetails, deleteOperation, updateOperation, updateEntireOperation, updateTransfer, sendOperationEmail, sendGroupHotelEmail, handleEmailResponse, handleGroupEmailResponse, handleEmailWebhook, updateNotedata, updateTransferDetailAtIndex, updateHotelAtIndex, updateLeadData, deleteOldNonConvertedOperations, updateOperationAssignReportId, getOperationByAssignReportId, getConvertedOperationsByCustomerLeadId, updateConvertedOperationByCustomerLeadId, getOperationSpecificFields, updateOperationSpecificFields, trackOperationOpened, convertOperationWithCategory, getConvertedOperationsByUserIdLite, getConvertedCountByUserAndMonth, initializePropertyNightsBooked, downloadOperationPdf, downloadOperationPdfDemandSetu, updateHotelByOperation, deleteHotelByOperation, updateCabByOperation, deleteCabByOperation, editHotelByOperationFields, editCabByOperationFields } from '../controllers/finalcosting.controller.js';
 
 const router = express.Router();
 
@@ -68,6 +68,12 @@ router.get('/get-specific-fields/:id', getOperationSpecificFields);
 router.put('/update-specific-fields/:id', updateOperationSpecificFields);
 router.post('/opened', trackOperationOpened);
 router.put('/convert-with-category/:id', convertOperationWithCategory);
+router.put('/update-hotel-by-operation/:id', updateHotelByOperation);
+router.put('/edit-hotel-by-operation/:id', editHotelByOperationFields);
+router.put('/edit-cab-by-operation/:id', editCabByOperationFields);
+router.delete('/delete-hotel-by-operation/:id/:entryId', deleteHotelByOperation);
+router.put('/update-cab-by-operation/:id', updateCabByOperation);
+router.delete('/delete-cab-by-operation/:id/:entryId', deleteCabByOperation);
 router.post('/initialize-property-nights-booked', initializePropertyNightsBooked);
 
 export default router;
