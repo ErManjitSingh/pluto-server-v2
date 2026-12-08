@@ -1253,10 +1253,26 @@ export const getConvertedOperationsWithoutTransfer = async (req, res, next) => {
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
-        .select({ transfer: 0 })
+        .select({
+          transfer: 0,
+          hotelsbycategory: 0,
+          openedData: 0,
+          pdfArtifacts: 0,
+          package: 0,
+        })
         .lean(),
       Operation.countDocuments(query)
     ]);
+
+    operations.forEach((operation) => {
+      if (!Array.isArray(operation.hotels)) return;
+      operation.hotels = operation.hotels.map((hotel) => {
+        if (!hotel || typeof hotel !== 'object' || String(hotel.day) === '1') return hotel;
+        const hotelWithoutLead = { ...hotel };
+        delete hotelWithoutLead.selectedLead;
+        return hotelWithoutLead;
+      });
+    });
 
     res.status(200).json({
       operations,
@@ -1684,9 +1700,9 @@ export const getConvertedOperationsWithDetails = async (req, res, next) => {
           hotels: 1,
           totals: 1,
           finalTotal: 1,
-           hotelByOperation: 1,
-          cabByOperation: 1,
           marginPercentage: 1,
+          hotelByOperation: 1,
+          cabByOperation: 1,
           discountPercentage: 1,
           'transfer.details': 1,
           'transfer.selectedLead._id': 1,
@@ -2766,3 +2782,197 @@ export const convertOperationWithCategory = async (req, res, next) => {
     next(error);
   }
 };
+
+function sameOperationDay(left, right) {
+  if (left === undefined || left === null || right === undefined || right === null) return false;
+  return String(left) === String(right);
+}
+
+function upsertOperationEntryByDay(list, incoming) {
+  const items = Array.isArray(list)
+    ? list.map((item) => (item && typeof item === 'object' ? { ...item } : item))
+    : [];
+
+  const matchIndexes = [];
+  items.forEach((item, index) => {
+    if (item && typeof item === 'object' && sameOperationDay(item.day, incoming.day)) {
+      matchIndexes.push(index);
+    }
+  });
+
+  if (matchIndexes.length === 0) {
+    const entry = {
+      ...incoming,
+      id: new mongoose.Types.ObjectId().toString(),
+    };
+    items.push(entry);
+    return { items, entry, replaced: false };
+  }
+
+  const keepAt = matchIndexes[0];
+  const existingId = items[keepAt].id || new mongoose.Types.ObjectId().toString();
+  const entry = { ...incoming, id: existingId };
+  const nextItems = items.filter((_, index) => !matchIndexes.includes(index) || index === keepAt);
+  const writeIndex = nextItems.findIndex(
+    (item) => item && typeof item === 'object' && sameOperationDay(item.day, incoming.day)
+  );
+  nextItems[writeIndex] = entry;
+  return { items: nextItems, entry, replaced: true };
+}
+
+async function saveOperationByDayEntry(req, res, next, fieldName) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid operation ID format' });
+    }
+
+    const incoming = req.body;
+    if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) {
+      return res.status(400).json({ message: `${fieldName} data is required` });
+    }
+    if (incoming.day === undefined || incoming.day === null || String(incoming.day).trim() === '') {
+      return res.status(400).json({ message: 'day is required' });
+    }
+
+    const operation = await Operation.findById(id).select({ [fieldName]: 1 }).lean();
+    if (!operation) {
+      return res.status(404).json({ message: 'Operation not found' });
+    }
+
+    const { items, entry, replaced } = upsertOperationEntryByDay(operation[fieldName], incoming);
+
+    const updatedOperation = await Operation.findByIdAndUpdate(
+      id,
+      { $set: { [fieldName]: items } },
+      { new: true, runValidators: false }
+    ).select({ [fieldName]: 1 });
+
+    return res.status(200).json({
+      message: replaced ? `${fieldName} day replaced` : `${fieldName} day added`,
+      replaced,
+      entry,
+      [fieldName]: updatedOperation[fieldName],
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function deleteOperationByDayEntry(req, res, next, fieldName) {
+  try {
+    const { id, entryId } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid operation ID format' });
+    }
+    if (!entryId || String(entryId).trim() === '') {
+      return res.status(400).json({ message: 'entry id is required' });
+    }
+
+    const operation = await Operation.findById(id).select({ [fieldName]: 1 }).lean();
+    if (!operation) {
+      return res.status(404).json({ message: 'Operation not found' });
+    }
+
+    const items = Array.isArray(operation[fieldName]) ? operation[fieldName] : [];
+    const nextItems = items.filter(
+      (item) => !(item && typeof item === 'object' && String(item.id) === String(entryId))
+    );
+
+    if (nextItems.length === items.length) {
+      return res.status(404).json({ message: `${fieldName} entry not found` });
+    }
+
+    const updatedOperation = await Operation.findByIdAndUpdate(
+      id,
+      { $set: { [fieldName]: nextItems } },
+      { new: true, runValidators: false }
+    ).select({ [fieldName]: 1 });
+
+    return res.status(200).json({
+      message: `${fieldName} entry deleted`,
+      [fieldName]: updatedOperation[fieldName],
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+async function editOperationEntryFields(req, res, next, fieldName) {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      return res.status(400).json({ message: 'Invalid operation ID format' });
+    }
+
+    const { day, entryId, fields } = req.body || {};
+    if (!fields || typeof fields !== 'object' || Array.isArray(fields) || Object.keys(fields).length === 0) {
+      return res.status(400).json({ message: 'fields object is required' });
+    }
+    const hasDay = day !== undefined && day !== null && String(day).trim() !== '';
+    const hasEntryId = entryId !== undefined && entryId !== null && String(entryId).trim() !== '';
+    if (!hasDay && !hasEntryId) {
+      return res.status(400).json({ message: 'day or entryId is required' });
+    }
+
+    const operation = await Operation.findById(id).select({ [fieldName]: 1 }).lean();
+    if (!operation) {
+      return res.status(404).json({ message: 'Operation not found' });
+    }
+
+    const items = Array.isArray(operation[fieldName])
+      ? operation[fieldName].map((item) => (item && typeof item === 'object' ? { ...item } : item))
+      : [];
+
+    const index = items.findIndex((item) => {
+      if (!item || typeof item !== 'object') return false;
+      if (hasEntryId) return String(item.id) === String(entryId);
+      return sameOperationDay(item.day, day);
+    });
+
+    if (index === -1) {
+      return res.status(404).json({ message: `${fieldName} entry not found` });
+    }
+
+    const fieldUpdates = { ...fields };
+    delete fieldUpdates.id;
+    const entry = {
+      ...items[index],
+      ...fieldUpdates,
+      id: items[index].id || new mongoose.Types.ObjectId().toString(),
+    };
+    items[index] = entry;
+
+    const updatedOperation = await Operation.findByIdAndUpdate(
+      id,
+      { $set: { [fieldName]: items } },
+      { new: true, runValidators: false }
+    ).select({ [fieldName]: 1 });
+
+    return res.status(200).json({
+      message: `${fieldName} fields updated`,
+      entry,
+      [fieldName]: updatedOperation[fieldName],
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+export const editHotelByOperationFields = (req, res, next) =>
+  editOperationEntryFields(req, res, next, 'hotelByOperation');
+
+export const editCabByOperationFields = (req, res, next) =>
+  editOperationEntryFields(req, res, next, 'cabByOperation');
+
+export const updateHotelByOperation = (req, res, next) =>
+  saveOperationByDayEntry(req, res, next, 'hotelByOperation');
+
+export const deleteHotelByOperation = (req, res, next) =>
+  deleteOperationByDayEntry(req, res, next, 'hotelByOperation');
+
+export const updateCabByOperation = (req, res, next) =>
+  saveOperationByDayEntry(req, res, next, 'cabByOperation');
+
+export const deleteCabByOperation = (req, res, next) =>
+  deleteOperationByDayEntry(req, res, next, 'cabByOperation');
