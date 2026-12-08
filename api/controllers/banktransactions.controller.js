@@ -83,12 +83,26 @@ async function findLeadByIdentifier(leadIdentifier) {
   return Lead.findOne({ leadId: String(leadIdentifier) });
 }
 
-// Calculate remaining amount based on totalAmount and accepted transactions
+// Bill used for remainingAmount. A set totalamountbyoperation replaces totalAmount.
+function billAmountForRemaining(lead) {
+  const operationAmount = lead?.totalamountbyoperation;
+  if (
+    operationAmount !== undefined &&
+    operationAmount !== null &&
+    String(operationAmount).trim() !== '' &&
+    !Number.isNaN(Number(operationAmount))
+  ) {
+    return Number(operationAmount);
+  }
+  return Number(lead?.totalAmount || 0);
+}
+
+// Calculate remaining amount based on the bill and accepted transactions
 async function calculateRemainingAmount(leadIdentifier) {
   const lead = await findLeadByIdentifier(leadIdentifier);
   if (!lead) return null;
   
-  const totalAmount = Number(lead.totalAmount || 0);
+  const totalAmount = billAmountForRemaining(lead);
   
   // Get sum of all accepted transactions for this lead
   const acceptedTransactions = await BankTransaction.find({
@@ -207,7 +221,7 @@ async function fixLeadRemainingAmount(leadIdentifier) {
   const lead = await findLeadByIdentifier(leadIdentifier);
   if (!lead) return null;
   
-  const totalAmount = Number(lead.totalAmount || 0);
+  const totalAmount = billAmountForRemaining(lead);
   
   // Get sum of all accepted transactions for this lead
   const acceptedTransactions = await BankTransaction.find({
@@ -236,7 +250,7 @@ async function debugLeadAmounts(leadIdentifier) {
   const lead = await findLeadByIdentifier(leadIdentifier);
   if (!lead) return null;
   
-  const totalAmount = Number(lead.totalAmount || 0);
+  const totalAmount = billAmountForRemaining(lead);
   const currentRemainingAmount = Number(lead.remainingAmount || 0);
   
   // Get all transactions for this lead
