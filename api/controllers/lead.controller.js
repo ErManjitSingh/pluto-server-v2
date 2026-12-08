@@ -142,7 +142,10 @@ export const createLead = async (req, res, next) => {
     
     // Initialize remainingAmount for the new lead
     try {
-      if (savedLead.totalAmount !== undefined && savedLead.totalAmount !== null) {
+      if (
+        (savedLead.totalAmount !== undefined && savedLead.totalAmount !== null) ||
+        (savedLead.totalamountbyoperation !== undefined && savedLead.totalamountbyoperation !== null)
+      ) {
         await initializeLeadRemainingAmount(savedLead._id);
         // Fetch the lead with initialized remainingAmount
         const finalLead = await Lead.findById(savedLead._id);
@@ -251,7 +254,10 @@ export const crmCreateLead = async (req, res, next) => {
     }
 
     try {
-      if (savedLead.totalAmount !== undefined && savedLead.totalAmount !== null) {
+      if (
+        (savedLead.totalAmount !== undefined && savedLead.totalAmount !== null) ||
+        (savedLead.totalamountbyoperation !== undefined && savedLead.totalamountbyoperation !== null)
+      ) {
         await initializeLeadRemainingAmount(savedLead._id);
         const finalLead = await Lead.findById(savedLead._id);
         return res.status(201).json({ ...finalLead.toObject(), created: true });
@@ -396,7 +402,7 @@ export const updateLead = async (req, res, next) => {
     }
     
     // If totalAmount was updated, recalculate remainingAmount
-    if (req.body.totalAmount !== undefined) {
+    if (req.body.totalAmount !== undefined || req.body.totalamountbyoperation !== undefined) {
       try {
         await recalculateLeadRemainingAmount(updatedLead._id);
         // Fetch the updated lead with recalculated remainingAmount
@@ -600,7 +606,7 @@ export const updateLeadPublic = async (req, res, next) => {
     }
     
     // If totalAmount was updated, recalculate remainingAmount
-    if (req.body.totalAmount !== undefined) {
+    if (req.body.totalAmount !== undefined || req.body.totalamountbyoperation !== undefined) {
       try {
         await recalculateLeadRemainingAmount(updatedLead._id);
         // Fetch the updated lead with recalculated remainingAmount
@@ -1343,7 +1349,10 @@ export const createAssignedLead = async (req, res, next) => {
     }
 
     try {
-      if (savedLead.totalAmount !== undefined && savedLead.totalAmount !== null) {
+      if (
+        (savedLead.totalAmount !== undefined && savedLead.totalAmount !== null) ||
+        (savedLead.totalamountbyoperation !== undefined && savedLead.totalamountbyoperation !== null)
+      ) {
         await initializeLeadRemainingAmount(savedLead._id);
         const finalLead = await Lead.findById(savedLead._id);
         return res.status(201).json(finalLead);
@@ -1422,7 +1431,7 @@ export const updateAssignedLead = async (req, res, next) => {
     if (req.body.converted === true && !leadBefore.converted && updatedLead.assignedUserId) {
       await Maker.findByIdAndUpdate(updatedLead.assignedUserId, { $inc: { totalConvertedLeads: 1 } });
     }
-    if (req.body.totalAmount !== undefined) {
+    if (req.body.totalAmount !== undefined || req.body.totalamountbyoperation !== undefined) {
       try {
         await recalculateLeadRemainingAmount(updatedLead._id);
         const finalLead = await Lead.findById(updatedLead._id);
