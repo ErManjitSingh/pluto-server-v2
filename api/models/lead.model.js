@@ -103,6 +103,9 @@ const leadSchema = new mongoose.Schema({
   totalAmount: {
     type: Number,
   },
+  totalamountbyoperation: {
+    type: Number,
+  },
     totalCost: {
     type: Number,
   },
@@ -190,7 +193,7 @@ const leadSchema = new mongoose.Schema({
     default: null
     // When lead was assigned to maker (for today/month counts)
   },
-   quoteSentAt: {
+  quoteSentAt: {
     type: Date,
     default: null
     // When quote was requested by lead (for today/month counts)
