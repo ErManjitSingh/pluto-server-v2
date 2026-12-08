@@ -124,6 +124,18 @@ const operationSchema = new mongoose.Schema({
   cabByOperation: [{
     type: mongoose.Schema.Types.Mixed
   }],
+    priceByHotelOperation: {
+    type: Number,
+  
+  },
+  priceByCabOperation: {
+    type: Number,
+  
+  },
+  grandTotalByOperation: {
+    type: Number,
+  
+  },
   hotels: [{
     type: mongoose.Schema.Types.Mixed,
     emailStatus: {
