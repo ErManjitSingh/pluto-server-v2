@@ -96,6 +96,50 @@ async function loadMakerSnapshot(userId) {
   };
 }
 
+const DEACTIVATION_ABSENT_NOTE =
+  'Marked absent because account deactivation stayed on for more than 3 hours during office hours (10:00 AM–6:00 PM).';
+
+/**
+ * Mark one maker absent for the India calendar date when deactivation was turned on.
+ * Creates the day's row when missing. Leaves an existing absent row unchanged.
+ */
+export async function markUserAbsentForDeactivation(userId, openedAt) {
+  const date = toDateString(new Date(openedAt));
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    return { marked: false, reason: 'invalid_date' };
+  }
+
+  const snapshot = await loadMakerSnapshot(userId);
+  if (!snapshot) return { marked: false, reason: 'user_not_found' };
+
+  let existing = await Attendance.findOne({ userId, date });
+  if (!existing) {
+    try {
+      await Attendance.create({
+        userId,
+        date,
+        month: toMonthString(date),
+        status: 'absent',
+        markedAt: new Date(),
+        note: DEACTIVATION_ABSENT_NOTE,
+        ...snapshot,
+      });
+      return { marked: true, created: true, date };
+    } catch (error) {
+      if (error?.code !== 11000) throw error;
+      existing = await Attendance.findOne({ userId, date });
+    }
+  }
+
+  if (!existing) return { marked: false, reason: 'not_found' };
+  if (existing.status === 'absent') return { marked: true, alreadyAbsent: true, date };
+
+  existing.status = 'absent';
+  if (!existing.note) existing.note = DEACTIVATION_ABSENT_NOTE;
+  await existing.save();
+  return { marked: true, updated: true, date };
+}
+
 /**
  * POST /mark — Mark attendance for today (or a given date).
  * Body: { userId, date?, status?, note?, image?, currentLocation? }
