@@ -230,19 +230,28 @@ export const updateMaker = async (req, res, next) => {
       }
     }
 
+    // Close the previous true row first. MongoDB cannot $push a new history
+    // row and update an older row of the same array in one operation.
+    if (closePlan) {
+      const closeSet = {
+        'accountdeactivationHistory.$[open].ruleStatus': closePlan.ruleStatus,
+      };
+      if (closePlan.absentMarkedAt) {
+        closeSet['accountdeactivationHistory.$[open].absentMarkedAt'] = closePlan.absentMarkedAt;
+      }
+      await Maker.updateOne(
+        { _id: id },
+        { $set: closeSet },
+        { arrayFilters: [{ 'open._id': closePlan.entryId }] }
+      );
+    }
+
     const mongoUpdate = {};
     if (Object.keys(updateData).length > 0) {
       mongoUpdate.$set = updateData;
     }
     if (historyEntry) {
       mongoUpdate.$push = { accountdeactivationHistory: historyEntry };
-    }
-    if (closePlan) {
-      mongoUpdate.$set = mongoUpdate.$set || {};
-      mongoUpdate.$set['accountdeactivationHistory.$[open].ruleStatus'] = closePlan.ruleStatus;
-      if (closePlan.absentMarkedAt) {
-        mongoUpdate.$set['accountdeactivationHistory.$[open].absentMarkedAt'] = closePlan.absentMarkedAt;
-      }
     }
 
     if (!mongoUpdate.$set && !mongoUpdate.$push) {
@@ -253,12 +262,11 @@ export const updateMaker = async (req, res, next) => {
       return res.status(200).json(existing);
     }
 
-    const options = { new: true, runValidators: true };
-    if (closePlan) {
-      options.arrayFilters = [{ 'open._id': closePlan.entryId }];
-    }
-
-    const updatedMaker = await Maker.findByIdAndUpdate(id, mongoUpdate, options).select('-password');
+    const updatedMaker = await Maker.findByIdAndUpdate(
+      id,
+      mongoUpdate,
+      { new: true, runValidators: true }
+    ).select('-password');
     
     if (!updatedMaker) {
       return next(errorHandler(404, 'Maker not found'));
