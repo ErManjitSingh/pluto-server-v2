@@ -6,6 +6,11 @@ import jwt from 'jsonwebtoken';
 import { normalizeMobile } from '../utils/guestAuth.js';
 import { verifyFirebaseIdToken } from '../config/firebase.js';
 import { createAndSendOtp, verifyOtpCode } from '../services/otp.service.js';
+import {
+  buildDeactivationEntry,
+  parseAccountDeactivation,
+  planDeactivationClose,
+} from '../utils/accountDeactivation.js';
 
 const BCRYPT_HASH_REGEX = /^\$2[aby]\$\d+\$.{53}$/;
 
@@ -88,7 +93,19 @@ export const createMaker = async (req, res, next) => {
   }
 
   try {
-    const { _id, password, ...makerDataWithoutId } = req.body;
+    const { _id, password, accountdeactivation, ...makerDataWithoutId } = req.body;
+    delete makerDataWithoutId.accountdeactivationHistory;
+
+    if (accountdeactivation !== undefined) {
+      const nextValue = parseAccountDeactivation(accountdeactivation);
+      if (nextValue === undefined) {
+        return next(errorHandler(400, 'accountdeactivation must be true or false'));
+      }
+      makerDataWithoutId.accountdeactivation = nextValue;
+      if (nextValue === true) {
+        makerDataWithoutId.accountdeactivationHistory = [buildDeactivationEntry(true)];
+      }
+    }
     
     // Hash the password before saving
     const hashedPassword = bcryptjs.hashSync(password, 10);
@@ -185,12 +202,63 @@ export const updateMaker = async (req, res, next) => {
 
     applyPasswordUpdate(updateData);
     delete updateData._id;
+    delete updateData.accountdeactivationHistory;
 
-    const updatedMaker = await Maker.findByIdAndUpdate(
-      id,
-      { $set: updateData },
-      { new: true, runValidators: true }
-    ).select('-password');
+    let historyEntry = null;
+    let closePlan = null;
+
+    if (Object.prototype.hasOwnProperty.call(req.body, 'accountdeactivation')) {
+      const nextValue = parseAccountDeactivation(req.body.accountdeactivation);
+      if (nextValue === undefined) {
+        return next(errorHandler(400, 'accountdeactivation must be true or false'));
+      }
+
+      const current = await Maker.findById(id).select('accountdeactivation accountdeactivationHistory');
+      if (!current) {
+        return next(errorHandler(404, 'Maker not found'));
+      }
+
+      updateData.accountdeactivation = nextValue;
+      if ((current.accountdeactivation === true) !== nextValue) {
+        const changedAt = new Date();
+        historyEntry = buildDeactivationEntry(nextValue, changedAt);
+        if (nextValue === false) {
+          const history = current.accountdeactivationHistory || [];
+          const previous = history[history.length - 1] || null;
+          closePlan = await planDeactivationClose(id, previous, changedAt);
+        }
+      }
+    }
+
+    const mongoUpdate = {};
+    if (Object.keys(updateData).length > 0) {
+      mongoUpdate.$set = updateData;
+    }
+    if (historyEntry) {
+      mongoUpdate.$push = { accountdeactivationHistory: historyEntry };
+    }
+    if (closePlan) {
+      mongoUpdate.$set = mongoUpdate.$set || {};
+      mongoUpdate.$set['accountdeactivationHistory.$[open].ruleStatus'] = closePlan.ruleStatus;
+      if (closePlan.absentMarkedAt) {
+        mongoUpdate.$set['accountdeactivationHistory.$[open].absentMarkedAt'] = closePlan.absentMarkedAt;
+      }
+    }
+
+    if (!mongoUpdate.$set && !mongoUpdate.$push) {
+      const existing = await Maker.findById(id).select('-password');
+      if (!existing) {
+        return next(errorHandler(404, 'Maker not found'));
+      }
+      return res.status(200).json(existing);
+    }
+
+    const options = { new: true, runValidators: true };
+    if (closePlan) {
+      options.arrayFilters = [{ 'open._id': closePlan.entryId }];
+    }
+
+    const updatedMaker = await Maker.findByIdAndUpdate(id, mongoUpdate, options).select('-password');
     
     if (!updatedMaker) {
       return next(errorHandler(404, 'Maker not found'));
