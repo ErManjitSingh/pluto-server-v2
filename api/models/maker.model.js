@@ -70,6 +70,32 @@ const makerSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
+  // Each time accountdeactivation changes, value is stored with that date and time.
+  // ruleStatus tracks the 10:00 AM–6:00 PM, 3-hour absence check for a true entry.
+  accountdeactivationHistory: {
+    type: [
+      {
+        value: {
+          type: Boolean,
+          required: true,
+        },
+        changedAt: {
+          type: Date,
+          required: true,
+        },
+        absentMarkedAt: {
+          type: Date,
+          default: null,
+        },
+        ruleStatus: {
+          type: String,
+          enum: ['pending', 'marking', 'marked', 'skipped'],
+          default: 'pending',
+        },
+      },
+    ],
+    default: [],
+  },
   // Google Calendar integration tokens (stored on maker instead of user)
   googleAccessToken: {
     type: String,
