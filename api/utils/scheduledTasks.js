@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import Operation from '../models/finalcosting.model.js';
 import { syncMetaLeads } from '../services/metaLeadSync.service.js';
 import { syncAllAccounts } from '../services/imapService.js';
+import { applyPendingDeactivationAbsences } from './accountDeactivation.js';
 
 /**
  * Deletes old non-converted operations (older than 10 days)
@@ -60,6 +61,16 @@ const scheduleMetaLeadSync = () => {
  */
 export const initializeScheduledTasks = () => {
   let webmailPolling = false;
+
+  const runDeactivationSweep = () => {
+    applyPendingDeactivationAbsences().catch((err) => {
+      console.error('❌ Account deactivation attendance sweep error:', err);
+    });
+  };
+
+  // Office-hours deactivation: more than 3 hours on → that day's attendance absent.
+  runDeactivationSweep();
+  cron.schedule('*/1 * * * *', runDeactivationSweep);
 
   // Meta (FB/Instagram) lead sync — runs every 15 minutes after the previous run
   scheduleMetaLeadSync();
