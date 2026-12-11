@@ -92,6 +92,12 @@ const makerSchema = new mongoose.Schema({
           enum: ['pending', 'marking', 'marked', 'skipped'],
           default: 'pending',
         },
+        note: {
+          type: String,
+          trim: true,
+          maxlength: 2000,
+          default: null,
+        },
       },
     ],
     default: [],
