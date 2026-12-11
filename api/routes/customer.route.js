@@ -10,6 +10,8 @@ import {
   getCustomerNotifications,
   getCustomerNotificationsByUserId,
   markCustomerNotificationSeen,
+  deleteAllCustomerNotifications,
+  deleteCustomerNotificationsByIds,
   updateCustomerData,
   deleteCustomerData,
 } from "../controllers/customer.controller.js";
@@ -20,6 +22,9 @@ router.post("/", createCustomerData);
 router.get("/", getCustomerData);
 router.get("/notifications", getCustomerNotifications);
 router.get("/notifications/user/:userid", getCustomerNotificationsByUserId);
+router.delete("/notifications", deleteAllCustomerNotifications);
+router.delete("/notifications/ids", deleteCustomerNotificationsByIds);
+router.post("/notifications/delete", deleteCustomerNotificationsByIds);
 router.patch("/notifications/:id/seen", markCustomerNotificationSeen);
 router.get("/user/:userid", getCustomerDataByUserId);
 router.get("/teamleader", getCustomerDataByTeamLeader);
