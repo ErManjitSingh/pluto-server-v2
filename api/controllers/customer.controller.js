@@ -319,6 +319,91 @@ export const getCustomerNotificationsByUserId = async (req, res, next) => {
   }
 };
 
+const MAX_DELETE_IDS = 1000;
+
+const collectNotificationIds = (body = {}) => {
+  const raw = body.ids ?? body.notificationIds ?? body.id;
+  if (Array.isArray(raw)) return raw;
+  if (raw != null && raw !== "") return [raw];
+  return [];
+};
+
+const toNotificationObjectIds = (ids) => {
+  const unique = [];
+  const seen = new Set();
+
+  for (const raw of ids) {
+    const id = String(raw ?? "").trim();
+    if (!id || seen.has(id) || !isValidObjectId(id)) continue;
+    seen.add(id);
+    unique.push(new mongoose.Types.ObjectId(id));
+  }
+
+  return unique;
+};
+
+export const deleteAllCustomerNotifications = async (req, res, next) => {
+  try {
+    const userid = String(req.query.userid || req.body?.userid || "").trim();
+    const filter = userid ? { userid } : {};
+
+    const result = await CustomerData.deleteMany(filter);
+    const deletedCount = result.deletedCount || 0;
+
+    cacheClear();
+    emitCustomerEvent("customerdata:notificationsDeleted", {
+      all: !userid,
+      userid: userid || null,
+      deletedCount,
+    });
+
+    return res.status(200).json({
+      message: "All customer notifications deleted successfully",
+      deletedCount,
+    });
+  } catch (error) {
+    console.log("Delete all customer notifications error:", error);
+    next(error);
+  }
+};
+
+export const deleteCustomerNotificationsByIds = async (req, res, next) => {
+  try {
+    const ids = collectNotificationIds(req.body);
+    if (!ids.length) {
+      return next(errorHandler(400, "Provide notification ids"));
+    }
+    if (ids.length > MAX_DELETE_IDS) {
+      return next(
+        errorHandler(400, `You can delete up to ${MAX_DELETE_IDS} notifications at once`)
+      );
+    }
+
+    const objectIds = toNotificationObjectIds(ids);
+    if (!objectIds.length) {
+      return next(errorHandler(400, "No valid notification ids provided"));
+    }
+
+    const result = await CustomerData.deleteMany({ _id: { $in: objectIds } });
+    const deletedCount = result.deletedCount || 0;
+
+    cacheClear();
+    emitCustomerEvent("customerdata:notificationsDeleted", {
+      ids: objectIds.map(String),
+      deletedCount,
+    });
+
+    return res.status(200).json({
+      message: "Customer notifications deleted successfully",
+      deletedCount,
+      requestedCount: objectIds.length,
+    });
+  } catch (error) {
+    console.log("Delete customer notifications by ids error:", error);
+    next(error);
+  }
+};
+
 export const markCustomerNotificationSeen = async (req, res, next) => {
   try {
     const { id } = req.params;
