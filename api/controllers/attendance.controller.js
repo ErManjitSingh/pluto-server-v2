@@ -103,7 +103,12 @@ const DEACTIVATION_ABSENT_NOTE =
  * Mark one maker absent for the India calendar date when deactivation was turned on.
  * Creates the day's row when missing. Leaves an existing absent row unchanged.
  */
-export async function markUserAbsentForDeactivation(userId, openedAt) {
+function deactivationAttendanceNote(userNote) {
+  const text = typeof userNote === 'string' ? userNote.trim() : '';
+  return text || DEACTIVATION_ABSENT_NOTE;
+}
+
+export async function markUserAbsentForDeactivation(userId, openedAt, userNote = null) {
   const date = toDateString(new Date(openedAt));
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     return { marked: false, reason: 'invalid_date' };
@@ -111,6 +116,7 @@ export async function markUserAbsentForDeactivation(userId, openedAt) {
 
   const snapshot = await loadMakerSnapshot(userId);
   if (!snapshot) return { marked: false, reason: 'user_not_found' };
+  const note = deactivationAttendanceNote(userNote);
 
   let existing = await Attendance.findOne({ userId, date });
   if (!existing) {
@@ -121,7 +127,7 @@ export async function markUserAbsentForDeactivation(userId, openedAt) {
         month: toMonthString(date),
         status: 'absent',
         markedAt: new Date(),
-        note: DEACTIVATION_ABSENT_NOTE,
+        note,
         ...snapshot,
       });
       return { marked: true, created: true, date };
@@ -135,7 +141,7 @@ export async function markUserAbsentForDeactivation(userId, openedAt) {
   if (existing.status === 'absent') return { marked: true, alreadyAbsent: true, date };
 
   existing.status = 'absent';
-  if (!existing.note) existing.note = DEACTIVATION_ABSENT_NOTE;
+  if (!existing.note) existing.note = note;
   await existing.save();
   return { marked: true, updated: true, date };
 }
