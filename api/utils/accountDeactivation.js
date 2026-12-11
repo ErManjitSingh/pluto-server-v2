@@ -60,14 +60,22 @@ export function shouldMarkAbsentForDeactivation(openedAt, closedAt) {
   return closed.getTime() - opened.getTime() > DEACTIVATION_ABSENT_AFTER_MS;
 }
 
-export function buildDeactivationEntry(value, changedAt = new Date()) {
+export function parseDeactivationNote(value) {
+  if (value == null) return '';
+  if (typeof value !== 'string') return undefined;
+  return value.trim();
+}
+
+export function buildDeactivationEntry(value, changedAt = new Date(), note = null) {
   const at = new Date(changedAt);
   const countsTowardAbsence = value === true && isWithinOfficeHours(at);
+  const text = typeof note === 'string' ? note.trim() : '';
   return {
     value: value === true,
     changedAt: at,
     absentMarkedAt: null,
     ruleStatus: countsTowardAbsence ? 'pending' : 'skipped',
+    note: value === true && text ? text : null,
   };
 }
 
@@ -80,7 +88,7 @@ export async function planDeactivationClose(makerId, previous, closedAt) {
   if (previous.ruleStatus === 'marked' || previous.absentMarkedAt) return null;
 
   if (shouldMarkAbsentForDeactivation(previous.changedAt, closedAt)) {
-    const result = await markUserAbsentForDeactivation(makerId, previous.changedAt);
+    const result = await markUserAbsentForDeactivation(makerId, previous.changedAt, previous.note);
     if (!result?.marked) return null;
     return {
       entryId: previous._id,
@@ -150,7 +158,7 @@ async function claimOpenWindow(makerId, entryId, cutoff) {
 }
 
 async function markOpenWindow(makerId, entry) {
-  const result = await markUserAbsentForDeactivation(makerId, entry.changedAt);
+  const result = await markUserAbsentForDeactivation(makerId, entry.changedAt, entry.note);
   if (!result?.marked) {
     await Maker.updateOne(
       { _id: makerId, accountdeactivation: true },
@@ -217,7 +225,7 @@ export async function applyPendingDeactivationAbsences() {
           }
 
           if (shouldMarkAbsentForDeactivation(entry.changedAt, next.changedAt)) {
-            const result = await markUserAbsentForDeactivation(maker._id, entry.changedAt);
+            const result = await markUserAbsentForDeactivation(maker._id, entry.changedAt, entry.note);
             await settleHistoryEntry(maker._id, entry._id, 'marked', new Date(), OPEN_RULE_STATUSES);
             if (result?.created === true || result?.updated === true) marked += 1;
           } else {
