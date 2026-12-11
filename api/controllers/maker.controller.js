@@ -9,10 +9,26 @@ import { createAndSendOtp, verifyOtpCode } from '../services/otp.service.js';
 import {
   buildDeactivationEntry,
   parseAccountDeactivation,
+  parseDeactivationNote,
   planDeactivationClose,
 } from '../utils/accountDeactivation.js';
 
 const BCRYPT_HASH_REGEX = /^\$2[aby]\$\d+\$.{53}$/;
+
+function deactivationNoteFromBody(accountdeactivationNote, note) {
+  const raw = accountdeactivationNote !== undefined ? accountdeactivationNote : note;
+  const parsed = parseDeactivationNote(raw);
+  if (parsed === undefined) {
+    return { error: 'accountdeactivationNote must be text' };
+  }
+  if (!parsed) {
+    return { error: 'A note is required when accountdeactivation is true' };
+  }
+  if (parsed.length > 2000) {
+    return { error: 'Note must be 2000 characters or less' };
+  }
+  return { note: parsed };
+}
 
 const stripPasswordFromResponse = (maker) => {
   const obj = maker.toObject ? maker.toObject() : { ...maker };
@@ -93,7 +109,14 @@ export const createMaker = async (req, res, next) => {
   }
 
   try {
-    const { _id, password, accountdeactivation, ...makerDataWithoutId } = req.body;
+    const {
+      _id,
+      password,
+      accountdeactivation,
+      accountdeactivationNote,
+      note,
+      ...makerDataWithoutId
+    } = req.body;
     delete makerDataWithoutId.accountdeactivationHistory;
 
     if (accountdeactivation !== undefined) {
@@ -103,7 +126,13 @@ export const createMaker = async (req, res, next) => {
       }
       makerDataWithoutId.accountdeactivation = nextValue;
       if (nextValue === true) {
-        makerDataWithoutId.accountdeactivationHistory = [buildDeactivationEntry(true)];
+        const deactivationNote = deactivationNoteFromBody(accountdeactivationNote, note);
+        if (deactivationNote.error) {
+          return next(errorHandler(400, deactivationNote.error));
+        }
+        makerDataWithoutId.accountdeactivationHistory = [
+          buildDeactivationEntry(true, new Date(), deactivationNote.note),
+        ];
       }
     }
     
@@ -203,6 +232,8 @@ export const updateMaker = async (req, res, next) => {
     applyPasswordUpdate(updateData);
     delete updateData._id;
     delete updateData.accountdeactivationHistory;
+    delete updateData.accountdeactivationNote;
+    delete updateData.note;
 
     let historyEntry = null;
     let closePlan = null;
@@ -221,7 +252,18 @@ export const updateMaker = async (req, res, next) => {
       updateData.accountdeactivation = nextValue;
       if ((current.accountdeactivation === true) !== nextValue) {
         const changedAt = new Date();
-        historyEntry = buildDeactivationEntry(nextValue, changedAt);
+        if (nextValue === true) {
+          const deactivationNote = deactivationNoteFromBody(
+            req.body.accountdeactivationNote,
+            req.body.note
+          );
+          if (deactivationNote.error) {
+            return next(errorHandler(400, deactivationNote.error));
+          }
+          historyEntry = buildDeactivationEntry(true, changedAt, deactivationNote.note);
+        } else {
+          historyEntry = buildDeactivationEntry(false, changedAt);
+        }
         if (nextValue === false) {
           const history = current.accountdeactivationHistory || [];
           const previous = history[history.length - 1] || null;
