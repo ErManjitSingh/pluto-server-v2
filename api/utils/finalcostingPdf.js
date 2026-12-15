@@ -510,10 +510,8 @@ export async function generateFinalCostingPdfBuffer(operation, brand = 'ptw') {
 
   const run = async () => {
     const tPrep = Date.now();
-    const warmAssets =
-      brand === 'demandsetu'
-        ? Promise.all([getBrowser(), ensureBrandLogo(brand)])
-        : Promise.all([getBrowser(), ensureBrandLogo(brand), ensureBankScanner()]);
+    // Bank/QR section removed from PTW PDF — no need to warm scanner asset.
+    const warmAssets = Promise.all([getBrowser(), ensureBrandLogo(brand)]);
 
     const [, makerDoc, pdfPackageImages] = await Promise.all([
       warmAssets,
