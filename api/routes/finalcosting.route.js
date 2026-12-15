@@ -7,13 +7,13 @@ const router = express.Router();
 /** Cloudflare cuts ~60s without CORS (browser shows fake CORS). Keep under that. */
 function pdfDownloadMiddleware(req, res, next) {
   req.headers['x-no-compression'] = '1';
-  req.setTimeout(55000);
-  res.setTimeout(55000);
+  req.setTimeout(28000);
+  res.setTimeout(28000);
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader(
     'Access-Control-Expose-Headers',
-    'Content-Disposition, Content-Length, Content-Type, X-PDF-Cache, X-PDF-Time'
+    'Content-Disposition, Content-Length, Content-Type, X-PDF-Cache, X-PDF-Time, Retry-After'
   );
   res.setHeader('Cache-Control', 'no-store');
   next();
