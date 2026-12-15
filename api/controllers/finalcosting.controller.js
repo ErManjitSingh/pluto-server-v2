@@ -6,9 +6,10 @@ import nodemailer from 'nodemailer';
 import mongoose from 'mongoose';
 import { recalculateLeadRemainingAmount } from './banktransactions.controller.js';
 import {
-  ensurePdfReady,
+  ensurePdfReadyWithin,
   onFinalCostingSaved,
   pdfBrandFromCompanyName,
+  PDF_DOWNLOAD_WAIT_MS,
 } from '../utils/finalcostingPdfPersist.js';
 import { deleteAllStoredPdfs } from '../utils/finalcostingPdfStore.js';
 
@@ -376,15 +377,17 @@ export const getOperationByIdLessData = async (req, res, next) => {
   }
 };
 async function sendOperationPdf(req, res, next, brand = 'ptw') {
-  // Prefer disk-ready PDF. If still generating after save, joins same in-flight job.
-  req.setTimeout(55000);
-  res.setTimeout(55000);
+  // Prefer disk-ready PDF. If still generating after save, join briefly then ask client to retry.
+  // Never wait ~55s here — Cloudflare returns 502 without CORS and the browser shows a fake CORS error.
+  const httpBudgetMs = PDF_DOWNLOAD_WAIT_MS + 8000;
+  req.setTimeout(httpBudgetMs);
+  res.setTimeout(httpBudgetMs);
   req.headers['x-no-compression'] = '1';
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
   res.setHeader(
     'Access-Control-Expose-Headers',
-    'Content-Disposition, Content-Length, Content-Type, X-PDF-Cache, X-PDF-Time'
+    'Content-Disposition, Content-Length, Content-Type, X-PDF-Cache, X-PDF-Time, Retry-After'
   );
 
   try {
@@ -418,10 +421,21 @@ async function sendOperationPdf(req, res, next, brand = 'ptw') {
       });
     }
 
-    const { buffer: pdfBuffer, cacheHit, source, timings } = await ensurePdfReady(
-      id,
-      companyBrand
-    );
+    const ready = await ensurePdfReadyWithin(id, companyBrand, PDF_DOWNLOAD_WAIT_MS);
+    if (ready?.pending) {
+      res.setHeader('Retry-After', '5');
+      console.log(
+        `[pdf] ${brand} GENERATING id=${id} waited=${Date.now() - t0}ms (ask retry)`
+      );
+      return res.status(503).json({
+        success: false,
+        status: 'generating',
+        message: 'PDF is being prepared. Please try again in a few seconds.',
+        retryAfterMs: 5000,
+      });
+    }
+
+    const { buffer: pdfBuffer, cacheHit, source, timings } = ready;
 
     const brandTag = brand === 'demandsetu' ? 'DemandSetu' : 'PTW';
     const rawName = exists.package?.packageName || exists.id || 'quotation';
@@ -542,8 +556,9 @@ export const updateOperation = async (req, res, next) => {
 
       // Save the updated operation
       const updatedOperation = await operation.save();
-      
+
       res.status(200).json(updatedOperation);
+      onFinalCostingSaved(updatedOperation._id).catch(() => {});
   } catch (error) {
       next(error);
   }
@@ -569,8 +584,9 @@ export const updateTransfer = async (req, res, next) => {
     if (!updatedOperation) {
       return res.status(404).json({ message: 'Operation not found' });
     }
-    
+
     res.status(200).json(updatedOperation);
+    onFinalCostingSaved(updatedOperation._id).catch(() => {});
   } catch (error) {
     next(error);
   }
@@ -620,8 +636,11 @@ export const updateTransferDetailAtIndex = async (req, res, next) => {
         runValidators: false // Disable validation to avoid acceptanceData issues
       }
     );
-    
+
     res.status(200).json(updatedOperation);
+    if (updatedOperation?._id) {
+      onFinalCostingSaved(updatedOperation._id).catch(() => {});
+    }
   } catch (error) {
     next(error);
   }
@@ -684,8 +703,11 @@ export const updateHotelAtIndex = async (req, res, next) => {
         runValidators: false // Disable validation to avoid acceptanceData issues
       }
     );
-    
+
     res.status(200).json(updatedOperation);
+    if (updatedOperation?._id) {
+      onFinalCostingSaved(updatedOperation._id).catch(() => {});
+    }
   } catch (error) {
     next(error);
   }
@@ -1969,6 +1991,7 @@ export const updateEditdetail = async (req, res, next) => {
       message: 'Editdetail updated successfully',
       operation: updatedOperation
     });
+    onFinalCostingSaved(updatedOperation._id).catch(() => {});
   } catch (error) {
     next(error);
   }
@@ -1993,6 +2016,7 @@ export const deleteEditdetail = async (req, res, next) => {
       message: 'Editdetail deleted successfully',
       operation: updatedOperation
     });
+    onFinalCostingSaved(updatedOperation._id).catch(() => {});
   } catch (error) {
     next(error);
   }
@@ -2344,6 +2368,10 @@ export const updateConvertedOperationByCustomerLeadId = async (req, res, next) =
       .lean()
       .maxTimeMS(70000);
 
+    for (const op of updatedOperations) {
+      onFinalCostingSaved(op._id).catch(() => {});
+    }
+
     // Transform operations to include calculated discount and margin
     const transformedOperations = updatedOperations.map(operation => {
       const total = operation.total || 0;
@@ -2616,6 +2644,7 @@ export const updateOperationSpecificFields = async (req, res, next) => {
       message: 'Operation updated successfully',
       operation: response
     });
+    onFinalCostingSaved(updatedOperation._id).catch(() => {});
   } catch (error) {
     next(error);
   }
