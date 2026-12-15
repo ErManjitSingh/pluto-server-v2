@@ -54,6 +54,9 @@ export const PDF_OPERATION_PROJECTION = {
 /** @type {Map<string, Promise<{ buffer: Buffer, cacheHit: boolean, source: string, timings?: object }>>} */
 const inFlight = new Map();
 
+/** Keep under Cloudflare ~60s so download never dies as a CORS-less 502. */
+export const PDF_DOWNLOAD_WAIT_MS = 20000;
+
 function flightKey(operationId, brand) {
   return `${operationId}|${brand === 'demandsetu' ? 'demandsetu' : 'ptw'}`;
 }
@@ -122,6 +125,70 @@ async function setArtifact(operationId, brand, patch) {
   await Operation.updateOne({ _id: operationId }, { $set }).catch((err) => {
     console.error('[pdf-persist] meta update failed:', err?.message || err);
   });
+}
+
+/**
+ * Fast path: return disk PDF only when artifact is ready for current snapshot.
+ * Does not start generation.
+ */
+export async function tryReadReadyPdf(operationId, brand = 'ptw') {
+  const b = brand === 'demandsetu' ? 'demandsetu' : 'ptw';
+  const meta = await Operation.findById(operationId)
+    .select('updatedAt pdfArtifacts companyName')
+    .lean()
+    .maxTimeMS(8000);
+
+  if (!meta) return null;
+
+  const expectedBrand = pdfBrandFromCompanyName(meta.companyName);
+  if (!expectedBrand || expectedBrand !== b) return null;
+
+  const snap = artifactSnap(meta.updatedAt);
+  const art = meta.pdfArtifacts?.[b];
+  if (art?.status !== 'ready' || !art.fileName || art.updatedAtSnapshot !== snap) {
+    return null;
+  }
+
+  const disk = await readStoredPdf(operationId, b);
+  if (!disk?.length) return null;
+
+  return {
+    buffer: disk,
+    cacheHit: true,
+    source: 'disk',
+    timings: { totalMs: 0, cacheHit: true },
+  };
+}
+
+/**
+ * Start/join PDF generation, but never wait longer than waitMs.
+ * Background job keeps running after timeout so the next download hits disk.
+ */
+export async function ensurePdfReadyWithin(
+  operationId,
+  brand = 'ptw',
+  waitMs = PDF_DOWNLOAD_WAIT_MS
+) {
+  const ready = await tryReadReadyPdf(operationId, brand);
+  if (ready) return { pending: false, ...ready };
+
+  const job = ensurePdfReady(operationId, brand);
+  let timer;
+  try {
+    const result = await Promise.race([
+      job.then((r) => ({ pending: false, ...r })),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve({ pending: true }), waitMs);
+      }),
+    ]);
+    // Keep generating in background; avoid unhandled rejection after we return pending.
+    if (result?.pending) {
+      job.catch(() => {});
+    }
+    return result;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 /**
@@ -269,6 +336,7 @@ export function schedulePdfPreGenerate(operationId) {
         );
         return;
       }
+      console.log(`[pdf-persist] pre-gen start ${brand} id=${id}`);
       try {
         await ensurePdfReady(id, brand);
       } catch (err) {
