@@ -538,7 +538,6 @@ export function buildFinalCostingPdfHtml(operation) {
   ${pricing}
   ${incExc}
   ${policiesSection}
-  ${bankSection}
   ${footer}
   </div>
 </body>
