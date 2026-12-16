@@ -32,22 +32,6 @@ const ADDRESS =
 
 const BANKS = [
   {
-    short: 'PNB',
-    bank: 'Punjab National Bank',
-    acc: '0894002100008473',
-    name: 'DEMAND SETU',
-    type: 'Current',
-    ifsc: 'PUNB0089400',
-  },
-  {
-    short: 'HDFC',
-    bank: 'HDFC Bank',
-    acc: '50200092959140',
-    name: 'DEMAND SETU',
-    type: 'Current',
-    ifsc: 'HDFC0004116',
-  },
-  {
     short: 'AXIS',
     bank: 'Axis Bank',
     acc: '920020015004799',
