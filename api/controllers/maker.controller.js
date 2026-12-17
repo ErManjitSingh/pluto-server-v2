@@ -333,6 +333,146 @@ export const deleteMaker = async (req, res, next) => {
   }
 };
 
+function parseSalaryNumber(value, fieldName) {
+  if (value === undefined) return { skipped: true };
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 0) {
+    return { error: `${fieldName} must be a non-negative number` };
+  }
+  return { value: num };
+}
+
+function toSalaryMonth(value) {
+  if (value != null && String(value).trim()) {
+    const month = String(value).trim();
+    if (!/^\d{4}-\d{2}$/.test(month)) return { error: 'month must be YYYY-MM' };
+    return { value: month };
+  }
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  return { value: `${y}-${m}` };
+}
+
+function resolveCurrentSalary(maker) {
+  const history = Array.isArray(maker.salaryHistory) ? maker.salaryHistory : [];
+  const latest = history.length ? history[history.length - 1] : null;
+  // Old records only had salaryHistory — fall back to latest entry until set via /salary.
+  const usingLegacyOnly =
+    (maker.totalSalary == null || maker.totalSalary === 0) &&
+    (maker.overtime == null || maker.overtime === 0) &&
+    latest;
+
+  if (usingLegacyOnly) {
+    return {
+      totalSalary: latest.totalSalary ?? latest.basicSalary ?? 0,
+      overtime: latest.overtime ?? 0,
+    };
+  }
+  return {
+    totalSalary: maker.totalSalary ?? 0,
+    overtime: maker.overtime ?? 0,
+  };
+}
+
+/**
+ * GET /:id/salary — current salary (set once; reuse every month until updated)
+ */
+export const getMakerSalary = async (req, res, next) => {
+  try {
+    const maker = await Maker.findById(req.params.id)
+      .select('firstName lastName totalSalary overtime salaryHistory')
+      .lean();
+    if (!maker) {
+      return next(errorHandler(404, 'Maker not found'));
+    }
+
+    const current = resolveCurrentSalary(maker);
+    return res.status(200).json({
+      success: true,
+      userId: maker._id,
+      userName: [maker.firstName, maker.lastName].filter(Boolean).join(' ').trim() || null,
+      ...current,
+      salaryHistory: maker.salaryHistory || [],
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * PUT /:id/salary — set salary once, or update on increment.
+ * Body: { totalSalary, overtime?, month? }
+ * Does not require a new entry every payroll month — only when values change.
+ */
+export const setMakerSalary = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const totalParsed = parseSalaryNumber(req.body.totalSalary, 'totalSalary');
+    if (totalParsed.error) return next(errorHandler(400, totalParsed.error));
+    if (totalParsed.skipped) {
+      return next(errorHandler(400, 'totalSalary is required'));
+    }
+
+    const overtimeParsed = parseSalaryNumber(
+      req.body.overtime !== undefined ? req.body.overtime : 0,
+      'overtime'
+    );
+    if (overtimeParsed.error) return next(errorHandler(400, overtimeParsed.error));
+
+    const monthParsed = toSalaryMonth(req.body.month);
+    if (monthParsed.error) return next(errorHandler(400, monthParsed.error));
+
+    const maker = await Maker.findById(id).select('totalSalary overtime salaryHistory');
+    if (!maker) {
+      return next(errorHandler(404, 'Maker not found'));
+    }
+
+    const nextTotal = totalParsed.value;
+    const nextOvertime = overtimeParsed.skipped ? 0 : overtimeParsed.value;
+    const current = resolveCurrentSalary(maker);
+
+    const unchanged =
+      Number(current.totalSalary) === nextTotal && Number(current.overtime) === nextOvertime;
+
+    if (unchanged && (maker.totalSalary != null || (maker.salaryHistory || []).length > 0)) {
+      return res.status(200).json({
+        success: true,
+        message: 'Salary unchanged',
+        data: {
+          userId: maker._id,
+          totalSalary: current.totalSalary,
+          overtime: current.overtime,
+          salaryHistory: maker.salaryHistory || [],
+        },
+      });
+    }
+
+    maker.totalSalary = nextTotal;
+    maker.overtime = nextOvertime;
+    if (!Array.isArray(maker.salaryHistory)) maker.salaryHistory = [];
+    maker.salaryHistory.push({
+      month: monthParsed.value,
+      totalSalary: nextTotal,
+      overtime: nextOvertime,
+    });
+    await maker.save();
+
+    return res.status(200).json({
+      success: true,
+      message: (maker.salaryHistory || []).length <= 1 ? 'Salary set successfully' : 'Salary updated',
+      data: {
+        userId: maker._id,
+        totalSalary: maker.totalSalary,
+        overtime: maker.overtime,
+        salaryHistory: maker.salaryHistory,
+      },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // Production default: Firebase Phone Auth on client.
 // Optional backend OTP only when authProvider === 'backend' (local/dev fallback).
 export const sendMakerLoginOtp = async (req, res, next) => {
