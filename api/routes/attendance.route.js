@@ -42,7 +42,7 @@ router.get('/team-leader/:teamLeaderId/month/:month', getAttendanceByTeamLeader)
 /** Manager view */
 router.get('/manager/:managerId/month/:month', getAttendanceByManager);
 
-/** Update status, note, image, or currentLocation */
+/** Edit a day's attendance — login time (markedAt), status, logout, location, etc. */
 router.put('/update/:id', updateAttendance);
 router.delete('/delete/:id', deleteAttendance);
 
