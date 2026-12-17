@@ -83,7 +83,8 @@ async function applyAttendanceForApprovedLeave(leave) {
 
 /**
  * POST /apply
- * Body: { userId, leaveType: 'medical'|'casual', date?, reason? }
+ * Body: { userId, leaveType: 'medical'|'casual', date?, reason?, image? }
+ * Medical leave requires image (medical proof URL).
  */
 export const applyLeave = async (req, res, next) => {
   try {
@@ -91,6 +92,7 @@ export const applyLeave = async (req, res, next) => {
     const leaveType = String(req.body.leaveType || '').trim().toLowerCase();
     const date = req.body.date ? String(req.body.date).trim() : toDateString();
     const reason = req.body.reason != null ? String(req.body.reason).trim() : null;
+    const image = req.body.image != null ? String(req.body.image).trim() : '';
 
     if (!isValidObjectId(userId)) {
       return res.status(400).json({ success: false, message: 'Valid userId is required' });
@@ -103,6 +105,12 @@ export const applyLeave = async (req, res, next) => {
     }
     if (reason && reason.length > 2000) {
       return res.status(400).json({ success: false, message: 'reason must be 2000 characters or less' });
+    }
+    if (leaveType === 'medical' && !image) {
+      return res.status(400).json({
+        success: false,
+        message: 'Medical leave requires an image (prescription / medical proof)',
+      });
     }
 
     const snapshot = await loadMakerSnapshot(userId);
@@ -148,6 +156,7 @@ export const applyLeave = async (req, res, next) => {
       date,
       month,
       reason: reason || null,
+      image: image || null,
       status: 'pending',
       ...snapshot,
     });
