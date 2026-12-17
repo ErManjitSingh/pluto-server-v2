@@ -565,17 +565,36 @@ export const getAttendanceByManager = async (req, res, next) => {
   }
 };
 
-/** PUT /update/:id — Update status, note, image, or currentLocation for an existing record. */
+/** PUT /update/:id — Edit a day's attendance (login time, status, logout, location, etc.). */
 export const updateAttendance = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { status, note, image, currentLocation } = req.body;
 
     if (!isValidObjectId(id)) {
       return res.status(400).json({ success: false, message: 'Invalid attendance id' });
     }
 
     const setFields = {};
+    const {
+      status,
+      note,
+      image,
+      currentLocation,
+      markedAt,
+      logoutAt,
+      logoutImage,
+      logoutLocation,
+      userName,
+      email,
+      designation,
+      teamLeaderId,
+      teamLeaderName,
+      managerId,
+      managerName,
+      date,
+      month,
+    } = req.body;
+
     if (status !== undefined) {
       if (!['present', 'absent', 'half-day', 'late'].includes(status)) {
         return res.status(400).json({ success: false, message: 'Invalid status' });
@@ -584,6 +603,64 @@ export const updateAttendance = async (req, res, next) => {
     }
     if (note !== undefined) setFields.note = note != null ? String(note).trim() : null;
     if (image !== undefined) setFields.image = image != null ? String(image).trim() : null;
+    if (logoutImage !== undefined) {
+      setFields.logoutImage = logoutImage != null ? String(logoutImage).trim() : null;
+    }
+    if (userName !== undefined) setFields.userName = userName != null ? String(userName).trim() : null;
+    if (email !== undefined) setFields.email = email != null ? String(email).trim() : null;
+    if (designation !== undefined) {
+      setFields.designation = designation != null ? String(designation).trim() : null;
+    }
+    if (teamLeaderId !== undefined) {
+      setFields.teamLeaderId = teamLeaderId != null ? String(teamLeaderId) : null;
+    }
+    if (teamLeaderName !== undefined) {
+      setFields.teamLeaderName = teamLeaderName != null ? String(teamLeaderName).trim() : null;
+    }
+    if (managerId !== undefined) setFields.managerId = managerId != null ? String(managerId) : null;
+    if (managerName !== undefined) {
+      setFields.managerName = managerName != null ? String(managerName).trim() : null;
+    }
+
+    if (date !== undefined) {
+      const nextDate = String(date).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDate)) {
+        return res.status(400).json({ success: false, message: 'date must be YYYY-MM-DD' });
+      }
+      setFields.date = nextDate;
+      setFields.month = toMonthString(nextDate);
+    } else if (month !== undefined) {
+      const nextMonth = String(month).trim();
+      if (!/^\d{4}-\d{2}$/.test(nextMonth)) {
+        return res.status(400).json({ success: false, message: 'month must be YYYY-MM' });
+      }
+      setFields.month = nextMonth;
+    }
+
+    if (markedAt !== undefined) {
+      if (markedAt === null || markedAt === '') {
+        setFields.markedAt = null;
+      } else {
+        const parsed = parseDate(markedAt);
+        if (!parsed) {
+          return res.status(400).json({ success: false, message: 'markedAt must be a valid date/time' });
+        }
+        setFields.markedAt = parsed;
+      }
+    }
+
+    if (logoutAt !== undefined) {
+      if (logoutAt === null || logoutAt === '') {
+        setFields.logoutAt = null;
+      } else {
+        const parsed = parseDate(logoutAt);
+        if (!parsed) {
+          return res.status(400).json({ success: false, message: 'logoutAt must be a valid date/time' });
+        }
+        setFields.logoutAt = parsed;
+      }
+    }
+
     if (currentLocation !== undefined) {
       const parsedLocation = parseCurrentLocation(currentLocation);
       if (parsedLocation === undefined) {
@@ -593,6 +670,17 @@ export const updateAttendance = async (req, res, next) => {
         });
       }
       setFields.currentLocation = parsedLocation;
+    }
+
+    if (logoutLocation !== undefined) {
+      const parsedLocation = parseCurrentLocation(logoutLocation);
+      if (parsedLocation === undefined) {
+        return res.status(400).json({
+          success: false,
+          message: 'logoutLocation latitude, longitude, and accuracy must be numbers',
+        });
+      }
+      setFields.logoutLocation = parsedLocation;
     }
 
     if (Object.keys(setFields).length === 0) {
@@ -606,6 +694,12 @@ export const updateAttendance = async (req, res, next) => {
 
     return res.status(200).json({ success: true, message: 'Attendance updated', data: updated });
   } catch (error) {
+    if (error?.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'Attendance already exists for this user and date',
+      });
+    }
     next(error);
   }
 };
