@@ -121,21 +121,29 @@ const makerSchema = new mongoose.Schema({
     type: Date,
     default: null,
   },
+  // Current salary — set once; update only on increment.
+  totalSalary: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
+  overtime: {
+    type: Number,
+    default: 0,
+    min: 0,
+  },
+  // Audit of salary changes (first set + each increment). Not one entry per payroll month.
   salaryHistory: [
     {
       month: {
-        type: String, // e.g. "2026-07"
+        type: String, // e.g. "2026-07" — month when this amount became effective
         required: true,
       },
-      basicSalary: {
+      totalSalary: {
         type: Number,
         default: 0,
       },
       overtime: {
-        type: Number,
-        default: 0,
-      },
-      epf: {
         type: Number,
         default: 0,
       },
