@@ -61,6 +61,12 @@ const leaveSchema = new mongoose.Schema(
       default: null,
       maxlength: 2000,
     },
+    /** Required for medical leave (prescription / medical proof URL) */
+    image: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     /** Overall: pending until both approve; approved when both approve; rejected only for casual */
     status: {
       type: String,
