@@ -157,6 +157,32 @@ export async function uploadFirebaseObject({ objectPath, buffer, contentType, do
   throw lastError || new Error('Firebase Storage upload failed');
 }
 
+/** Delete a Firebase Storage object. A missing object is treated as already deleted. */
+export async function deleteFirebaseObject(objectPath, bucketName) {
+  const app = initFirebase();
+  if (!app) {
+    const err = new Error('Firebase is not configured on the server');
+    err.statusCode = 500;
+    throw err;
+  }
+  if (!objectPath) return false;
+
+  const names = bucketName ? [bucketName] : storageBucketNames();
+  let lastError = null;
+  for (const name of names) {
+    try {
+      await getStorage(app).bucket(name).file(objectPath).delete({ ignoreNotFound: true });
+      return true;
+    } catch (error) {
+      lastError = error;
+      const message = String(error?.message || '');
+      const missingBucket = error?.code === 404 || /bucket|does not exist|not found/i.test(message);
+      if (!missingBucket || names.length === 1) break;
+    }
+  }
+  throw lastError || new Error('Firebase Storage delete failed');
+}
+
 /** Fresh read link for a stored object. Valid for 7 days. */
 export async function getFirebaseSignedUrl(objectPath, bucketName) {
   const app = initFirebase();
