@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { ensureAppUserForLead, isConvertedFlag } from '../services/appUser.service.js';
 
 const leadSchema = new mongoose.Schema({
    leadId: {
@@ -222,6 +223,170 @@ const leadSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 leadSchema.index({ isAssignedLead: 1, publish: 1, createdAt: -1 });
+
+function readUpdateValue(update, key) {
+  if (!update || typeof update !== 'object') return undefined;
+  if (Array.isArray(update)) {
+    let value;
+    for (const stage of update) {
+      if (stage?.$set && Object.prototype.hasOwnProperty.call(stage.$set, key)) {
+        value = stage.$set[key];
+      }
+    }
+    return value;
+  }
+  if (update.$set && Object.prototype.hasOwnProperty.call(update.$set, key)) {
+    return update.$set[key];
+  }
+  if (Object.prototype.hasOwnProperty.call(update, key)) {
+    return update[key];
+  }
+  if (update.$setOnInsert && Object.prototype.hasOwnProperty.call(update.$setOnInsert, key)) {
+    return update.$setOnInsert[key];
+  }
+  return undefined;
+}
+
+function stampConvertedDateOnUpdate(update) {
+  if (!update || typeof update !== 'object' || Array.isArray(update)) return;
+  if (readUpdateValue(update, 'convertedDate')) return;
+  const hasOperators = Object.keys(update).some((key) => key.startsWith('$'));
+  if (hasOperators) {
+    update.$set = { ...(update.$set || {}), convertedDate: new Date() };
+  } else {
+    update.convertedDate = new Date();
+  }
+}
+
+async function syncAppUsersForLeadIds(LeadModel, ids, { newlyConverted = false, session = null } = {}) {
+  if (!ids.length) return;
+  const query = LeadModel.find({ _id: { $in: ids }, converted: true })
+    .select('mobile name converted convertedDate updatedAt')
+    .lean();
+  if (session) query.session(session);
+  const leads = await query;
+  for (const lead of leads) {
+    await ensureAppUserForLead(lead, { newlyConverted });
+  }
+}
+
+leadSchema.post('init', function (doc) {
+  doc.$locals.wasConverted = doc.converted === true;
+});
+
+leadSchema.pre('save', function (next) {
+  try {
+    const becomingConverted =
+      this.converted === true && (this.isNew || this.$locals.wasConverted !== true);
+    this.$locals.appUserBecameConverted = becomingConverted;
+    if (becomingConverted && !this.convertedDate) {
+      this.convertedDate = new Date();
+    }
+    next();
+  } catch (error) {
+    console.error('App user lead save hook failed:', error?.message || error);
+    next();
+  }
+});
+
+leadSchema.post('save', async function (doc) {
+  try {
+    const newlyConverted = doc.$locals.appUserBecameConverted === true;
+    doc.$locals.wasConverted = doc.converted === true;
+    doc.$locals.appUserBecameConverted = false;
+    if (doc.converted !== true) return;
+    // Existing converted leads without convertedDate are only picked up by the December backfill.
+    if (!newlyConverted && !doc.convertedDate) return;
+    await ensureAppUserForLead(doc, { newlyConverted });
+  } catch (error) {
+    console.error('App user lead save hook failed:', error?.message || error);
+  }
+});
+
+leadSchema.post('insertMany', async function (docs) {
+  try {
+    const leads = Array.isArray(docs) ? docs : [docs];
+    for (const lead of leads) {
+      if (lead && isConvertedFlag(lead.converted)) {
+        await ensureAppUserForLead(lead, { newlyConverted: true });
+      }
+    }
+  } catch (error) {
+    console.error('App user lead insertMany hook failed:', error?.message || error);
+  }
+});
+
+const leadUpdateOps = ['findOneAndUpdate', 'updateOne', 'updateMany'];
+
+leadSchema.pre(leadUpdateOps, async function () {
+  try {
+    const update = this.getUpdate();
+    if (!isConvertedFlag(readUpdateValue(update, 'converted'))) return;
+
+    const session = this.getOptions()?.session || null;
+    const filter = this.getFilter() || {};
+    const previousQuery = this.model
+      .find(filter)
+      .select('_id converted convertedDate')
+      .lean();
+    if (session) previousQuery.session(session);
+
+    const options = this.getOptions() || {};
+    const isSingle = this.op === 'findOneAndUpdate' || this.op === 'updateOne';
+    if (isSingle) {
+      if (options.sort) previousQuery.sort(options.sort);
+      previousQuery.limit(1);
+    }
+
+    const previous = await previousQuery;
+    const newlyConverted = previous.filter((lead) => lead.converted !== true);
+    this._appUserNewlyConvertedIds = newlyConverted.map((lead) => lead._id);
+    this._appUserConversionWatch = true;
+
+    if (isSingle && newlyConverted.length === 1 && !newlyConverted[0].convertedDate) {
+      stampConvertedDateOnUpdate(update);
+    }
+  } catch (error) {
+    console.error('App user lead update hook failed:', error?.message || error);
+  }
+});
+
+leadSchema.post(leadUpdateOps, async function (result) {
+  try {
+    if (!this._appUserConversionWatch) return;
+    const session = this.getOptions()?.session || null;
+    const newlyConvertedIds = [...(this._appUserNewlyConvertedIds || [])];
+
+    if (result?.upsertedId) newlyConvertedIds.push(result.upsertedId);
+    if (result?.upsertedCount && result?.upsertedId == null && result?._id) {
+      newlyConvertedIds.push(result._id);
+    }
+
+    await syncAppUsersForLeadIds(this.model, newlyConvertedIds, { newlyConverted: true, session });
+
+    // Repair: an already-converted lead whose convertedDate is from December 2026 onward.
+    const filter = this.getFilter() || {};
+    const repairQuery = this.model
+      .find(filter)
+      .select('_id mobile name converted convertedDate updatedAt')
+      .lean();
+    if (session) repairQuery.session(session);
+    if (this.op === 'findOneAndUpdate' || this.op === 'updateOne') {
+      const options = this.getOptions() || {};
+      if (options.sort) repairQuery.sort(options.sort);
+      repairQuery.limit(1);
+    }
+    const repaired = await repairQuery;
+    const newlyConvertedSet = new Set(newlyConvertedIds.map((id) => String(id)));
+    for (const lead of repaired) {
+      if (newlyConvertedSet.has(String(lead._id))) continue;
+      if (!lead.convertedDate) continue;
+      await ensureAppUserForLead(lead);
+    }
+  } catch (error) {
+    console.error('App user lead update hook failed:', error?.message || error);
+  }
+});
 
 const Lead = mongoose.model('Lead', leadSchema);
 
