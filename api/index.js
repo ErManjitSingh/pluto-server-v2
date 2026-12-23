@@ -86,6 +86,12 @@ import aiRouter from './routes/ai.route.js';
 import campaignRouter from './routes/campaign.route.js';
 import fdRouter from './routes/fd.route.js';
 import packageHomeRouter from './routes/packageHome.route.js';
+import appUserRouter from './routes/appUser.route.js';
+import profileRouter from './routes/profile.route.js';
+import { startAppUserBackfill } from './services/appUser.service.js';
+import postRouter from './routes/post.route.js';
+import storyRouter from './routes/story.route.js';
+import appUserPostsRouter from './routes/appUserPosts.route.js';
 
 const port = process.env.PORT || 3000;
 const mongoUri = process.env.MONGO;
@@ -108,6 +114,7 @@ mongoose
     initializeScheduledTasks();
     startPackageTrackerLeadStatusBackfill();
     startBankTransactionInvoiceBackfill();
+    startAppUserBackfill();
   })
   .catch((err) => console.error("❌ MongoDB connection error:", err));
 
@@ -234,6 +241,11 @@ app.use("/api/notifications", notificationRouter);
 app.use("/api/ai", aiRouter);
 app.use("/api/campaigns", campaignRouter);
 app.use("/api/fd", fdRouter);
+app.use("/api/app-users", appUserRouter);
+app.use("/api/profile", profileRouter);
+app.use("/api/posts", postRouter);
+app.use("/api/stories", storyRouter);
+app.use("/api/users", appUserPostsRouter);
 // -------------------------------------------------------------
 //  GLOBAL ERROR HANDLER
 // -------------------------------------------------------------
