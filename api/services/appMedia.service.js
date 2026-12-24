@@ -117,7 +117,11 @@ export async function deleteMediaFiles(record) {
     if (objectPath) paths.add(objectPath);
   }
   for (const objectPath of paths) {
-    await deleteFirebaseObject(objectPath);
+    try {
+      await deleteFirebaseObject(objectPath);
+    } catch (error) {
+      console.error('Could not delete media file', objectPath, error?.message || error);
+    }
   }
 }
 
