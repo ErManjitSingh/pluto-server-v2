@@ -90,7 +90,11 @@ export const deleteStory = async (req, res, next) => {
     if (String(story.authorId) !== String(req.appUser._id)) {
       return next(errorHandler(403, 'You can only delete your own story'));
     }
-    await deleteMediaFiles(story);
+    try {
+      await deleteMediaFiles(story);
+    } catch (error) {
+      console.error('Story media delete failed', String(story._id), error?.message || error);
+    }
     await Story.deleteMany({ _id: story._id, authorId: req.appUser._id });
     await StoryView.deleteMany({ storyId: story._id });
     res.status(200).json({ message: 'Story deleted successfully' });
