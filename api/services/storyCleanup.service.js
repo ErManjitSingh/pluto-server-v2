@@ -18,7 +18,11 @@ export async function cleanupExpiredStories(now = new Date()) {
 
     for (const story of expired) {
       try {
-        await deleteMediaFiles(story);
+        try {
+          await deleteMediaFiles(story);
+        } catch (error) {
+          console.error('Expired story media delete failed:', String(story._id), error?.message || error);
+        }
         await StoryView.deleteMany({ storyId: story._id });
         await Story.deleteOne({ _id: story._id, expiresAt: { $lte: now } });
         removed += 1;
