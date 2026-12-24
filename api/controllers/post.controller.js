@@ -115,7 +115,11 @@ export const deletePost = async (req, res, next) => {
     if (String(post.authorId) !== String(req.appUser._id)) {
       return next(errorHandler(403, 'You can only delete your own post'));
     }
-    await deleteMediaFiles(post);
+    try {
+      await deleteMediaFiles(post);
+    } catch (error) {
+      console.error('Post media delete failed', String(post._id), error?.message || error);
+    }
     await Post.deleteOne({ _id: post._id, authorId: req.appUser._id });
     res.status(200).json({ message: 'Post deleted successfully' });
   } catch (error) {
