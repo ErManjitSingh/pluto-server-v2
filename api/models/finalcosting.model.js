@@ -333,6 +333,7 @@ operationSchema.index({
   discountPercentage: 1
 });
 operationSchema.index({ customerLeadId: 1 }); // Single field index for customerLeadId
+operationSchema.index({ 'transfer.selectedLead.mobile': 1, createdAt: -1 });
 operationSchema.index({ operationAssignReportId: 1, createdAt: -1 }); // Compound index for getOperationByAssignReportId
 
 const Operation = mongoose.model('operation', operationSchema);
