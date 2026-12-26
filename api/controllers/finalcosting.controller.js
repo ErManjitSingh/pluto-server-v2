@@ -3018,11 +3018,21 @@ export const getOperationsByMobile = async (req, res, next) => {
   try {
     const mobile = typeof req.params.mobile === 'string' ? req.params.mobile.trim() : '';
 
-    if (!mobile) {
-      return res.status(400).json({ message: 'Mobile number is required' });
+    if (!/^[0-9]{10}$/.test(mobile)) {
+      return res.status(400).json({ message: 'Mobile number must be 10 digits' });
     }
 
-    const operations = await Operation.find({ 'transfer.selectedLead.mobile': mobile })
+    // Match saved numbers with optional 0, 91, +91 or 0091 prefixes and separators.
+    const separator = '[^0-9]*';
+    const prefix = `(?:(?:0${separator}0${separator})?9${separator}1(?:${separator}0)?|0)?`;
+    const mobileRegex = new RegExp(
+      `^${separator}${prefix}${separator}${mobile.split('').join(separator)}${separator}$`
+    );
+    const numericMobiles = [mobile, `91${mobile}`, `0091${mobile}`, `910${mobile}`].map(Number);
+
+    const operations = await Operation.find({
+      'transfer.selectedLead.mobile': { $in: [mobileRegex, ...numericMobiles] }
+    })
       .select({
         _id: 1,
         'package.duration': 1,
