@@ -3013,3 +3013,89 @@ export const updateCabByOperation = (req, res, next) =>
 
 export const deleteCabByOperation = (req, res, next) =>
   deleteOperationByDayEntry(req, res, next, 'cabByOperation');
+
+export const getOperationsByMobile = async (req, res, next) => {
+  try {
+    const mobile = typeof req.params.mobile === 'string' ? req.params.mobile.trim() : '';
+
+    if (!mobile) {
+      return res.status(400).json({ message: 'Mobile number is required' });
+    }
+
+    const operations = await Operation.find({ 'transfer.selectedLead.mobile': mobile })
+      .select({
+        _id: 1,
+        'package.duration': 1,
+        'package.packageName': 1,
+        'package.packageImages': 1,
+        'package.themes': 1,
+        'package.packageType': 1,
+        'package.state': 1
+      })
+      .sort({ createdAt: -1 })
+      .lean()
+      .maxTimeMS(70000);
+
+    if (!operations.length) {
+      return res.status(404).json({ message: 'Operation not found' });
+    }
+
+    const result = operations.map((operation) => {
+      const source = operation.package || {};
+      const packageData = {};
+
+      for (const field of ['duration', 'packageName', 'themes', 'packageType', 'state']) {
+        if (source[field] !== undefined) {
+          packageData[field] = source[field];
+        }
+      }
+
+      const images = source.packageImages;
+      if (images && (!Array.isArray(images) || images.length > 0)) {
+        packageData.packageImages = images;
+      }
+
+      return { _id: operation._id, package: packageData };
+    });
+
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const getOperationDetailsByMongoId = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+
+    if (!/^[a-fA-F0-9]{24}$/.test(id)) {
+      return res.status(400).json({ message: 'Invalid operation ID format' });
+    }
+
+    const operation = await Operation.findById(id)
+      .select({
+        _id: 0,
+        hotels: 1,
+        package: 1,
+        'transfer.details': 1,
+        finalTotal: 1,
+        discountPercentage: 1
+      })
+      .lean()
+      .maxTimeMS(70000);
+
+    if (!operation) {
+      return res.status(404).json({ message: 'Operation not found' });
+    }
+
+    return res.status(200).json({
+      hotels: operation.hotels,
+      package: operation.package,
+      transfer: operation.transfer ? { details: operation.transfer.details } : operation.transfer,
+      finalTotal: operation.finalTotal,
+      discountPercentage: operation.discountPercentage
+    });
+  } catch (error) {
+    next(error);
+  }
+};
