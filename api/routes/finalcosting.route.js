@@ -1,5 +1,5 @@
 import express from 'express';
-import {getOperationByMongoId,getOperationByMongoIdBase64,getOperationByIdLessData,
+import {getOperationDetailsByMongoId,getOperationsByMobile,getOperationByMongoId,getOperationByMongoIdBase64,getOperationByIdLessData,
   getConvertedOperationByIdAllData,updateEditdetail,getConvertedOperationsWithoutTransfer, getConvertedOperationsWithoutHotels,getConvertedOperationsWithoutTransferByLead,getConvertedOperationsWithoutHotelsByLead,deleteEditdetail,getConvertedOperationById,createOperation,updateOperationFields,getOperationById, getOperations,getConvertedOperations, getConvertedOperationsWithDetails, deleteOperation, updateOperation, updateEntireOperation, updateTransfer, sendOperationEmail, sendGroupHotelEmail, handleEmailResponse, handleGroupEmailResponse, handleEmailWebhook, updateNotedata, updateTransferDetailAtIndex, updateHotelAtIndex, updateLeadData, deleteOldNonConvertedOperations, updateOperationAssignReportId, getOperationByAssignReportId, getConvertedOperationsByCustomerLeadId, updateConvertedOperationByCustomerLeadId, getOperationSpecificFields, updateOperationSpecificFields, trackOperationOpened, convertOperationWithCategory, getConvertedOperationsByUserIdLite, getConvertedCountByUserAndMonth, initializePropertyNightsBooked, downloadOperationPdf, downloadOperationPdfDemandSetu, updateHotelByOperation, deleteHotelByOperation, updateCabByOperation, deleteCabByOperation, editHotelByOperationFields, editCabByOperationFields } from '../controllers/finalcosting.controller.js';
 
 const router = express.Router();
@@ -31,6 +31,8 @@ router.get(
 );
 router.get('/get-by-id-base64/:encodedId', getOperationByMongoIdBase64);
 router.get('/get-by-id/:id', getOperationByMongoId);
+router.get('/get-by-mobile/:mobile', getOperationsByMobile);
+router.get('/get-details-by-id/:id', getOperationDetailsByMongoId);
 router.put('/update/:id', updateOperation);
 router.put('/update-editdetail/:operationId', updateEditdetail);
 router.delete('/delete-editdetail/:operationId', deleteEditdetail);
