@@ -2,6 +2,7 @@ import Post from '../models/post.model.js';
 import AppUser from '../models/appUser.model.js';
 import { errorHandler } from '../utils/error.js';
 import { readMediaPayload, authorPayload, deleteMediaFiles } from '../services/appMedia.service.js';
+import { POST_REWARD_MONEY, changeAppUserReward, syncRewardMoneyToOpenLeads } from '../services/rewardMoney.service.js';
 import { parseLimit, decodeCursor, olderThanCursor, pageResult, isValidObjectId } from '../utils/feedCursor.js';
 
 function postPayload(post) {
@@ -45,7 +46,15 @@ export const createPost = async (req, res, next) => {
       appUserId: req.appUser._id,
       withLocation: true
     });
-    const post = await Post.create(payload);
+    const post = await Post.create({ ...payload, rewardMoney: POST_REWARD_MONEY });
+    try {
+      await changeAppUserReward(req.appUser._id, POST_REWARD_MONEY);
+    } catch (error) {
+      // Do not keep a post whose reward was never added.
+      await Post.deleteOne({ _id: post._id });
+      throw error;
+    }
+    await syncRewardMoneyToOpenLeads(req.appUser.mobile);
     res.status(201).json(postPayload({ ...post.toObject(), authorId: req.appUser }));
   } catch (error) {
     next(error);
@@ -120,7 +129,12 @@ export const deletePost = async (req, res, next) => {
     } catch (error) {
       console.error('Post media delete failed', String(post._id), error?.message || error);
     }
-    await Post.deleteOne({ _id: post._id, authorId: req.appUser._id });
+    // Only the request that actually removes the post takes the reward back.
+    const deleted = await Post.findOneAndDelete({ _id: post._id, authorId: req.appUser._id }).lean();
+    if (deleted?.rewardMoney > 0) {
+      await changeAppUserReward(req.appUser._id, -deleted.rewardMoney);
+      await syncRewardMoneyToOpenLeads(req.appUser.mobile);
+    }
     res.status(200).json({ message: 'Post deleted successfully' });
   } catch (error) {
     next(error);
