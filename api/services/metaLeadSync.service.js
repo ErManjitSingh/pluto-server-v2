@@ -2,6 +2,7 @@ import Lead from '../models/lead.model.js';
 import SystemLock from '../models/systemLock.model.js';
 import mongoose from 'mongoose';
 import { getNextLeadIdAndPublishPrefer } from './leadId.service.js';
+import { refreshLeadRewardMoney } from './rewardMoney.service.js';
 import { initializeLeadRemainingAmount } from '../controllers/banktransactions.controller.js';
 
 const META_SYNC_LOCK_ID = 'meta_lead_sync';
@@ -388,6 +389,7 @@ export async function repairMetaLeadPhones() {
     for (const doc of [sides.ptw, sides.demand]) {
       if (phoneMatchKey(doc.mobile) === metaKey) continue;
       await Lead.updateOne({ _id: doc._id }, { $set: { mobile: metaPhone } });
+      await refreshLeadRewardMoney(doc._id, metaPhone);
       updated++;
       changes.push({
         leadId: doc.leadId,
