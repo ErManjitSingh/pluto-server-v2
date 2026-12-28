@@ -26,11 +26,15 @@ function normalizePublishForLeadCheck(publish) {
   return p;
 }
 
-/** Phone is stored only when a lead is created. Later edits cannot replace it. */
+/**
+ * Phone is stored only when a lead is created. Later edits cannot replace it.
+ * rewardMoney is managed by the server, so edits cannot replace it either.
+ */
 function withoutMobile(payload) {
   if (!payload || typeof payload !== 'object') return {};
   const next = { ...payload };
   delete next.mobile;
+  delete next.rewardMoney;
   return next;
 }
 
