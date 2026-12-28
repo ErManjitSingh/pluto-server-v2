@@ -17,7 +17,8 @@ function profilePayload(appUser) {
     name: appUser.name || '',
     bio: appUser.bio || '',
     title: appUser.title || '',
-    profilePhotoUrl: appUser.profilePhotoUrl || ''
+    profilePhotoUrl: appUser.profilePhotoUrl || '',
+    rewardMoney: appUser.rewardMoney || 0
   };
 }
 
