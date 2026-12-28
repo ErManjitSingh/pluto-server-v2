@@ -31,6 +31,11 @@ const postSchema = new mongoose.Schema({
     default: '',
     trim: true
   },
+  // Rupees earned for this post, taken back on delete. Posts made before rewards have 0.
+  rewardMoney: {
+    type: Number,
+    default: 0
+  },
   createdAt: {
     type: Date,
     default: Date.now
