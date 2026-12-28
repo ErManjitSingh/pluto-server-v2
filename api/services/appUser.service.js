@@ -21,6 +21,14 @@ export function normalizeAppMobile(mobile) {
   return /^\d{10}$/.test(last10) ? last10 : null;
 }
 
+/** Current reward money of the app user with this mobile, or 0 when there is none. */
+export async function getRewardMoneyForMobile(rawMobile) {
+  const mobile = normalizeAppMobile(rawMobile);
+  if (!mobile) return 0;
+  const appUser = await AppUser.findOne({ mobile }).select('rewardMoney').lean();
+  return appUser?.rewardMoney || 0;
+}
+
 export function isConvertedFlag(value) {
   return value === true || value === 'true';
 }
