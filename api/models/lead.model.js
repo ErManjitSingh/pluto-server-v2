@@ -1,5 +1,5 @@
 import mongoose from 'mongoose';
-import { ensureAppUserForLead, isConvertedFlag } from '../services/appUser.service.js';
+import { ensureAppUserForLead, getRewardMoneyForMobile, isConvertedFlag } from '../services/appUser.service.js';
 
 const leadSchema = new mongoose.Schema({
    leadId: {
@@ -130,6 +130,13 @@ const leadSchema = new mongoose.Schema({
   },
   discountPercentage: {
     type: Number,
+  },
+
+  // App user's reward money for this mobile. Follows the app user until the lead converts.
+  // Informational only: not subtracted from totalAmount or remainingAmount.
+  rewardMoney: {
+    type: Number,
+    default: 0
   },
 
   submittedAt: {
@@ -286,6 +293,17 @@ leadSchema.pre('save', function (next) {
   } catch (error) {
     console.error('App user lead save hook failed:', error?.message || error);
     next();
+  }
+});
+
+// New leads get the app user's reward money, whatever the request body sent.
+leadSchema.pre('save', async function () {
+  if (!this.isNew) return;
+  try {
+    this.rewardMoney = await getRewardMoneyForMobile(this.mobile);
+  } catch (error) {
+    this.rewardMoney = 0;
+    console.error('Lead reward money lookup failed:', error?.message || error);
   }
 });
 
