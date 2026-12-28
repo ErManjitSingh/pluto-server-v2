@@ -31,6 +31,12 @@ const appUserSchema = new mongoose.Schema({
     type: String,
     default: '',
     trim: true
+  },
+  // Rupees earned from posts. Changed only by rewardMoney.service.
+  rewardMoney: {
+    type: Number,
+    default: 0,
+    min: 0
   }
 }, {
   timestamps: true,
