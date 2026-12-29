@@ -27,16 +27,6 @@ const PHONE     = '+91-9317258401';
 const EMAIL     = 'info@ptwholidays.com';
 const ADDRESS   = 'Dari, Dharamshala, Gabli Dar, Himachal Pradesh 176215';
 
-const BANK = {
-  bank:   'BANK OF INDIA',
-  acc:    '793120110000162',
-  name:   'WORLD DARSHAN',
-  ifsc:   'BKID0007931',
-};
-const BANK_SCANNER_URL =
-  'https://res.cloudinary.com/dcp1ev1uk/image/upload/v1785405723/world_darshan_scanner_mqjwsk.png';
-const BANK_NOTE = 'WORLD DARSHAN IS A UNIT OF PTW HOLIDAYS PVT LTD';
-
 function formatPackageDescription(html) {
   return formatOverviewBlocks(html, { numbered: false });
 }
@@ -466,35 +456,6 @@ export function buildFinalCostingPdfHtml(operation) {
   const policiesSection = policyHtml ? `
   <div class="sec-head"><span class="ico">${ico('list', '#fff', 16)}</span><div><h2>Policies &amp; Terms</h2></div></div>
   <div class="sec-panel">${policyHtml}</div>` : '';
-
-  // ── Bank ─────────────────────────────────────────────────────────────────
-  const bankSection = `
-  <div class="sec-head"><span class="ico">${ico('bank', '#fff', 16)}</span><div><h2>Payment Details</h2><div class="sub">Secure bank transfer information</div></div></div>
-  <div class="bank-card">
-    <div class="bank-banner">
-      <div class="bb-t">Bank Details</div>
-      <div class="bb-s">Secure payment information for your booking</div>
-    </div>
-    <div class="bank-body">
-      <div class="bank-single">
-        <div class="bank-layout">
-          <div class="bank-info">
-            <div class="bank-name">${BANK.bank}</div>
-            <div class="bank-grid">
-              <div class="bk"><div class="bl">A/C No</div><div class="bv">${BANK.acc}</div></div>
-              <div class="bk"><div class="bl">A/C Name</div><div class="bv">${BANK.name}</div></div>
-              <div class="bk"><div class="bl">IFSC Code</div><div class="bv">${BANK.ifsc}</div></div>
-            </div>
-          </div>
-          <div class="bank-scanner">
-            <img src="${BANK_SCANNER_URL}" alt="Scan &amp; Pay QR"/>
-            <div class="scan-lbl">Scan &amp; Pay</div>
-          </div>
-        </div>
-        <div class="bank-note">${BANK_NOTE}</div>
-      </div>
-    </div>
-  </div>`;
 
   // ── Footer ───────────────────────────────────────────────────────────────
   const footer = `
