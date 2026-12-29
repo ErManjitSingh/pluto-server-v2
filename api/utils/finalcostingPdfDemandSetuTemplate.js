@@ -30,17 +30,6 @@ const EMAIL   = 'info@demandsetutours.com';
 const ADDRESS =
   'First floor, Mother Bindra Tower, 39 mile, Shahpur, Himachal Pradesh 176206';
 
-const BANKS = [
-  {
-    short: 'AXIS',
-    bank: 'Axis Bank',
-    acc: '920020015004799',
-    name: 'DEMAND SETU',
-    type: 'Current',
-    ifsc: 'UTIB0003277',
-  },
-];
-
 function ico(name, color = '#ffffff', size = 14) {
   const fn = icons[name];
   return fn ? fn(color, size) : '';
@@ -405,22 +394,6 @@ export function buildDemandSetuPdfHtml(operation) {
     })
     .join('');
 
-  const bankCardsHtml = BANKS.map(
-    (b) => `
-    <div class="bank-card-item">
-      <div class="bci-head">
-        <span class="bci-tag">${esc(b.short)}</span>
-        <span class="bci-name">${esc(b.bank)}</span>
-      </div>
-      <div class="bank-grid">
-        <div class="bk"><div class="bl">A/C No</div><div class="bv">${esc(b.acc)}</div></div>
-        <div class="bk"><div class="bl">A/C Name</div><div class="bv">${esc(b.name)}</div></div>
-        <div class="bk"><div class="bl">Account Type</div><div class="bv">${esc(b.type)}</div></div>
-        <div class="bk"><div class="bl">IFSC Code</div><div class="bv">${esc(b.ifsc)}</div></div>
-      </div>
-    </div>`
-  ).join('');
-
   const pricing = `
   <div class="sec-block"><div class="sec">Cost Summary</div>
   <div class="bill">
@@ -527,15 +500,6 @@ export function buildDemandSetuPdfHtml(operation) {
   ${pricing}
   ${incExc}
   ${policiesSection}
-
-  <div class="sec-block"><div class="sec">Payment Details</div>
-  <div class="bank">
-    <div class="bank-banner">
-      <div class="bb-t">Bank Details</div>
-      <div class="bb-s">Secure payment information for your booking</div>
-    </div>
-    <div class="bank-body">${bankCardsHtml}</div>
-  </div></div>
 
   <div class="foot">
     <div class="fn">${BRAND}</div>
